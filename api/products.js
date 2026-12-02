@@ -21,7 +21,10 @@ function validateProductInput(product, isUpdate = false) {
   }
 
   if (!isUpdate || priceKES !== undefined) {
-    if (!Number.isFinite(Number(priceKES)) || Number(priceKES) <= 0) errors.push('Price (KES) is required and must be a positive number.');
+    const priceValue = Number(priceKES);
+    if (!Number.isFinite(priceValue) || priceValue <= 0 || !Number.isInteger(priceValue)) {
+      errors.push('Price (KES) is required and must be a positive whole number.');
+    }
   }
 
   const isValidUrl = (url) => {
@@ -74,6 +77,10 @@ function validateProductInput(product, isUpdate = false) {
 
 module.exports = async function handler(req, res) {
   try {
+    if (!process.env.DATABASE_URL) {
+      return res.status(500).json({ error: 'DATABASE_URL is not configured.' });
+    }
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS products (
         id SERIAL PRIMARY KEY,
@@ -94,11 +101,12 @@ module.exports = async function handler(req, res) {
         created_at TIMESTAMP DEFAULT NOW()
       );
     `);
-    await pool.query(`
+        await pool.query(`
       ALTER TABLE products ADD COLUMN IF NOT EXISTS review_status TEXT DEFAULT 'approved';
       ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER;
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS seller_id TEXT;
       UPDATE products SET review_status = 'pending'
-      WHERE seller_id <> '' AND approved = FALSE AND review_status = 'approved';
+      WHERE seller_id IS NOT NULL AND seller_id <> '' AND approved = FALSE AND review_status = 'approved';
     `);
 
     const { rows: countRows } = await pool.query('SELECT COUNT(*)::int AS count FROM products');
@@ -298,14 +306,16 @@ module.exports = async function handler(req, res) {
       if (!isAdmin && !sellerToken) return;
 
       const { id } = req.body;
-      if (!id) return res.status(400).json({ error: 'Product ID required' });
+      if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        return res.status(400).json({ error: 'A valid product ID is required.' });
+      }
 
       const validationErrors = validateProductInput(req.body, true); // Pass true for isUpdate
       if (validationErrors.length > 0) {
         return res.status(400).json({ error: 'Validation failed', details: validationErrors });
       }
 
-      const { name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved, stock } = req.body;
+      const { name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, seller_name, approved, stock } = req.body;
       const stockValue = stock === undefined ? undefined : stock === null || stock === '' ? null : Number(stock);
 
 
@@ -323,7 +333,7 @@ module.exports = async function handler(req, res) {
       const updates = [];
       const values = [];
       let idx = 1;
-      for (const [key, val] of Object.entries({ name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved, stock: stockValue })) {
+      for (const [key, val] of Object.entries({ name, category, priceKES, image, images, icon, rating, supplier, description, seller_name: sellerName ?? seller_name, approved, stock: stockValue })) {
         if (!isAdmin && key === 'approved') continue;
         if (val !== undefined) {
           if (key === 'images') {

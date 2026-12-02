@@ -250,10 +250,14 @@
     }
 
     document.getElementById('cancelProductEditBtn').addEventListener('click', resetProductForm);
-    document.getElementById('sellerToken').addEventListener('change', async () => {
+    async function handleSellerTokenChange() {
+      localStorage.setItem('electrohubSellerToken', document.getElementById('sellerToken').value.trim());
       await refreshSellerStatus();
       await refreshSellerProducts();
-    });
+    }
+
+    document.getElementById('sellerToken').addEventListener('change', handleSellerTokenChange);
+    document.getElementById('sellerToken').addEventListener('input', handleSellerTokenChange);
 
         refreshSellerStatus();
     refreshSellerProducts();
