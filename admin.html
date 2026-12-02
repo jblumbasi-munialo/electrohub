@@ -16,12 +16,71 @@
     .product-item span, .order-item span { flex: 1; }
     .actions button { margin-left: 0.5rem; background: #c62828; padding: 0.4rem 1rem; }
     .actions button.edit { background: #2e7d32; }
+    .order-item .actions { display: grid; gap: 0.4rem; width: 220px; }
+    .order-item .actions select { margin: 0; }
+    .analytics-note { color: #53665a; margin: 0.5rem 0 1rem; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; }
+    .analytics-card { padding: 1rem; border: 1px solid #c8e6c9; border-radius: 12px; background: #f7fbf7; }
+    .analytics-card span { display: block; color: #53665a; font-size: 0.9rem; }
+    .analytics-card strong { display: block; margin-top: 0.35rem; color: #1b5e20; font-size: 1.4rem; }
+    .analytics-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .analytics-panel { border: 1px solid #c8e6c9; border-radius: 12px; padding: 1rem; }
+    .analytics-panel h3 { margin: 0 0 0.75rem; color: #1b5e20; }
+    .analytics-row { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr auto; align-items: center; gap: 0.6rem; margin: 0.65rem 0; }
+    .analytics-bar { height: 0.65rem; background: #e8f5e9; border-radius: 999px; overflow: hidden; }
+    .analytics-bar > span { display: block; height: 100%; background: #43a047; border-radius: inherit; }
+    .analytics-empty { color: #65756a; }
+    .copilot-panel { border: 1px solid #c8e6c9; border-radius: 12px; padding: 1rem; margin-top: 1rem; }
+    .copilot-messages { min-height: 100px; max-height: 320px; overflow-y: auto; padding: 0.75rem; background: #f5faf5; border-radius: 8px; white-space: pre-wrap; }
+    .copilot-message { margin: 0 0 0.75rem; }
+    .copilot-form { display: flex; gap: 0.75rem; align-items: flex-end; }
+    .copilot-form textarea { flex: 1; }
+    .copilot-form button { margin: 0; }
+    .login-form { max-width: 420px; }
+    .login-error { color: #b71c1c; }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) {
+      body { padding: 1rem; }
+      .container { padding: 1rem; }
+      .order-item { flex-direction: column; align-items: stretch; gap: 0.75rem; }
+      .order-item .actions { width: 100%; }
+      .copilot-form { flex-direction: column; align-items: stretch; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>🛠️ ElectroHub Admin</h1>
+  <div class="container" id="adminLogin">
+    <h1>ElectroHub Admin</h1>
+    <h2>Sign in</h2>
+    <form id="adminLoginForm" class="login-form">
+      <label for="adminEmail">Email</label>
+      <input type="email" id="adminEmail" autocomplete="username" required />
+      <label for="adminPassword">Password</label>
+      <input type="password" id="adminPassword" autocomplete="current-password" required />
+      <button type="submit" id="adminLoginButton">Sign in</button>
+      <p class="login-error" id="adminLoginError" role="alert"></p>
+    </form>
+  </div>
 
+  <div class="container" id="adminDashboard" hidden>
+    <h1>🛠️ ElectroHub Admin</h1>
+    <p id="adminStatus" role="status"></p>
+    <button type="button" id="adminSignOut" style="background:#555;">Sign out</button>
+    <h2>Store Analytics</h2>
+    <p class="analytics-note">Based on the latest 100 orders available to this dashboard. Revenue includes only orders manually marked paid; it is not lifetime revenue.</p>
+    <div class="analytics-grid" id="analyticsMetrics" aria-live="polite">
+      <div class="analytics-card"><span>Paid revenue</span><strong>Loading...</strong></div>
+    </div>
+    <div class="analytics-columns">
+      <section class="analytics-panel" aria-labelledby="topProductsTitle">
+        <h3 id="topProductsTitle">Most ordered products</h3>
+        <div id="topProductsAnalytics" class="analytics-empty">Loading...</div>
+      </section>
+      <section class="analytics-panel" aria-labelledby="paymentBreakdownTitle">
+        <h3 id="paymentBreakdownTitle">Payment status (latest orders)</h3>
+        <div id="paymentBreakdownAnalytics" class="analytics-empty">Loading...</div>
+      </section>
+    </div>
     <h2>Add / Edit Product</h2>
     <form id="productForm">
       <label>Name *</label><input type="text" id="name" required />
@@ -35,11 +94,15 @@
       <input type="text" id="imagesInput" placeholder="URL1, URL2, URL3 ..." />
       <label>Icon</label><input type="text" id="icon" value="fa-box" />
       <label>Rating</label><input type="number" id="rating" step="0.1" min="0" max="5" value="4.5" />
+      <label>Stock quantity (leave blank if unknown)</label><input type="number" id="stock" min="0" step="1" placeholder="Not tracked" />
       <label>Supplier</label><input type="text" id="supplier" />
       <label>Description</label><textarea id="description" rows="3"></textarea>
       <input type="hidden" id="editId" />
       <button type="submit">Add Product</button>
     </form>
+
+    <h2>Inventory Alerts</h2>
+    <div class="product-list" id="inventoryAlerts">Loading...</div>
 
     <h2>Existing Products</h2>
     <div class="product-list" id="productList">Loading...</div>
@@ -51,343 +114,29 @@
     <div class="product-list" id="pendingSellerApplications">Loading...</div>
 
     <h2>Orders</h2>
+    <p>Track delivery separately from payment. Verify payments with your provider before marking them paid.</p>
     <div class="order-list" id="orderList">Loading...</div>
 
-    <h2>Pending Reviews</h2>
+    <h2>AI Admin Copilot</h2>
+    <p>Ask about products and recent orders. The assistant is read-only and cannot change your store.</p>
+    <div class="copilot-panel">
+      <div class="copilot-messages" id="copilotMessages" aria-live="polite">
+        <p class="copilot-message">Ask for a summary of your products or recent orders.</p>
+      </div>
+      <form class="copilot-form" id="copilotForm">
+        <label for="copilotQuestion" style="position:absolute;left:-10000px;">Question for the AI admin copilot</label>
+        <textarea id="copilotQuestion" rows="2" maxlength="2000" required placeholder="e.g. Summarize my recent orders and highlight anything that needs attention"></textarea>
+        <button type="submit" id="copilotSubmit">Ask</button>
+      </form>
+    </div>
+
+    <h2>Pending Reviews</h2> <!-- New Section -->
     <div class="review-list" id="pendingReviewList">No pending reviews.</div>
 
   </div>
-
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
   <script>
-    const urlParams = new URLSearchParams(window.location.search);
-    const adminKey = urlParams.get('key') || prompt('Enter admin key:');
-    const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, character => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    })[character]);
-
-    // ---------- Product CRUD ----------
-    async function loadProducts() {
-      const res = await fetch('/api/products?approved=true', { headers: { 'x-admin-key': adminKey } });
-      const products = await res.json();
-      document.getElementById('productList').innerHTML = products.map(p => `
-        <div class="product-item">
-          <span>
-            ${escapeHTML(p.name)} - KES ${p.priceKES.toLocaleString()} (${p.images?.length || 1} images)
-            <br>
-            <small>Status: Approved${p.seller_id ? ` · Seller: ${escapeHTML(p.seller_name || p.seller_id)}` : ''}</small>
-          </span>
-          <div class="actions">
-            <button class="edit" onclick="editProduct(
-              ${p.id},
-              '${encodeURIComponent(p.name)}',
-              '${p.category}',
-              ${p.priceKES},
-              '${encodeURIComponent(p.image)}',
-              '${encodeURIComponent(JSON.stringify(p.images || []))}',
-              '${p.icon}',
-              ${p.rating},
-              '${encodeURIComponent(p.supplier || '')}',
-              '${encodeURIComponent(p.description || '')}'
-            )">Edit</button>
-            <button onclick="deleteProduct(${p.id})">Delete</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    async function loadPendingSellerProducts() {
-      const res = await fetch('/api/products?approved=false', { headers: { 'x-admin-key': adminKey } });
-      const products = await res.json();
-      const container = document.getElementById('pendingSellerProducts');
-      if (!products.length) {
-        container.innerHTML = '<p>No pending seller products.</p>';
-        return;
-      }
-
-      container.innerHTML = products.map(p => `
-        <div class="product-item">
-          <span>${escapeHTML(p.name)} - KES ${p.priceKES.toLocaleString()} | Seller: ${escapeHTML(p.seller_name || p.seller_id || 'Unknown')} | Status: Pending</span>
-          <div class="actions">
-            <button class="edit" onclick="approveSellerProduct(${p.id})">Approve</button>
-            <button onclick="rejectSellerProduct(${p.id})">Reject</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    async function loadPendingSellerApplications() {
-      const res = await fetch('/api/sellers?status=pending', { headers: { 'x-admin-key': adminKey } });
-      const sellers = await res.json();
-      const container = document.getElementById('pendingSellerApplications');
-      if (!sellers.length) {
-        container.innerHTML = '<p>No pending seller applications.</p>';
-        return;
-      }
-
-      container.innerHTML = sellers.map(s => `
-        <div class="product-item">
-          <span>
-            ${escapeHTML(s.store_name)} · ${escapeHTML(s.owner_name)} · ${escapeHTML(s.email)} · ${escapeHTML(s.phone)}<br>
-            <small>Business: ${escapeHTML(s.business_name)}</small>
-          </span>
-          <div class="actions">
-            <button class="edit" onclick="approveSellerApplication(${s.id})">Approve</button>
-            <button onclick="rejectSellerApplication(${s.id})">Reject</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    window.approveSellerProduct = async function(productId) {
-      const res = await fetch('/api/products', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ id: productId, approved: true })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        alert('Approval failed: ' + (err.error || 'Unknown error'));
-        return;
-      }
-      alert('Seller product approved.');
-      loadProducts();
-      loadPendingSellerProducts();
-    };
-
-    window.rejectSellerProduct = async function(productId) {
-      const res = await fetch('/api/products', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ id: productId, approved: false })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        alert('Rejection failed: ' + (err.error || 'Unknown error'));
-        return;
-      }
-      alert('Seller product rejected and hidden from the public catalog.');
-      loadProducts();
-      loadPendingSellerProducts();
-    };
-
-    window.approveSellerApplication = async function(sellerId) {
-      const res = await fetch('/api/sellers', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ id: sellerId, status: 'approved', kycStatus: 'verified' })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        alert('Seller approval failed: ' + (err.error || 'Unknown error'));
-        return;
-      }
-      alert('Seller application approved.');
-      loadPendingSellerApplications();
-    };
-
-    window.rejectSellerApplication = async function(sellerId) {
-      const res = await fetch('/api/sellers', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ id: sellerId, status: 'rejected', kycStatus: 'rejected' })
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        alert('Seller rejection failed: ' + (err.error || 'Unknown error'));
-        return;
-      }
-      alert('Seller application rejected.');
-      loadPendingSellerApplications();
-    };
-
-    window.editProduct = function(id, name, cat, price, mainImg, imgsJson, icon, rating, supplier, desc) {
-      document.getElementById('name').value = decodeURIComponent(name);
-      document.getElementById('category').value = cat;
-      document.getElementById('priceKES').value = price;
-      document.getElementById('image').value = decodeURIComponent(mainImg);
-      const imagesArray = JSON.parse(decodeURIComponent(imgsJson));
-      document.getElementById('imagesInput').value = imagesArray.join(', ');
-      document.getElementById('icon').value = icon;
-      document.getElementById('rating').value = rating;
-      document.getElementById('supplier').value = decodeURIComponent(supplier);
-      document.getElementById('description').value = decodeURIComponent(desc);
-      document.getElementById('editId').value = id;
-      document.querySelector('button[type="submit"]').textContent = 'Update Product';
-    };
-
-    window.deleteProduct = async function(id) {
-      if (!confirm('Delete this product?')) return;
-      await fetch('/api/products', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ id })
-      });
-      loadProducts();
-    };
-
-    window.approveProduct = async function(id) {
-      await fetch('/api/products', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify({ id, approved: true })
-      });
-      loadProducts();
-    };
-
-    document.getElementById('productForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const id = document.getElementById('editId').value;
-      const method = id ? 'PUT' : 'POST';
-      const mainImg = document.getElementById('image').value.trim();
-      const imagesStr = document.getElementById('imagesInput').value.trim();
-      const imagesArr = imagesStr ? imagesStr.split(',').map(s => s.trim()).filter(s => s) : [];
-      // Ensure main image is always first
-      if (!imagesArr.includes(mainImg)) imagesArr.unshift(mainImg);
-      else if (imagesArr[0] !== mainImg) {
-        const idx = imagesArr.indexOf(mainImg);
-        imagesArr.splice(idx, 1);
-        imagesArr.unshift(mainImg);
-      }
-      const body = {
-        name: document.getElementById('name').value,
-        category: document.getElementById('category').value,
-        priceKES: parseInt(document.getElementById('priceKES').value),
-        image: mainImg,
-        images: imagesArr,
-        icon: document.getElementById('icon').value,
-        rating: parseFloat(document.getElementById('rating').value),
-        supplier: document.getElementById('supplier').value,
-        description: document.getElementById('description').value,
-        approved: true
-      };
-      if (id) body.id = parseInt(id);
-      const res = await fetch('/api/products', {
-        method,
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
-        body: JSON.stringify(body)
-      });
-      if (res.ok) {
-        document.getElementById('productForm').reset();
-        document.getElementById('editId').value = '';
-        document.querySelector('button[type="submit"]').textContent = 'Add Product';
-        loadProducts();
-        loadPendingSellerProducts();
-      } else {
-        const err = await res.json();
-        alert('Error: ' + (err.error || 'Failed'));
-      }
-    });
-
-    // ---------- Order Management ----------
-    async function loadOrders() {
-      const ordersSnap = await firebase.firestore().collection('orders').orderBy('timestamp','desc').get();
-      const orders = [];
-      ordersSnap.forEach(doc => orders.push({ id: doc.id, ...doc.data() }));
-      document.getElementById('orderList').innerHTML = orders.map(order => {
-        const statusSteps = ['pending','confirmed','shipped','delivered'];
-        const currentStatus = order.status || 'pending';
-        const nextStatuses = statusSteps.slice(statusSteps.indexOf(currentStatus)+1);
-        return `
-          <div class="order-item">
-            <span>
-              <strong>${order.customer?.name || 'Guest'}</strong> - KES ${order.totalKES.toLocaleString()} (${currentStatus})
-            </span>
-            <div class="actions">
-              <select onchange="updateOrderStatus('${order.id}', '${order.userId || ''}', this.value)">
-                <option value="">Update Status</option>
-                ${nextStatuses.map(s => `<option value="${s}">${s}</option>`).join('')}
-              </select>
-            </div>
-          </div>`;
-      }).join('');
-    }
-
-    window.updateOrderStatus = async function(orderId, userId, newStatus) {
-      if (!newStatus) return;
-      await firebase.firestore().collection('orders').doc(orderId).update({ status: newStatus });
-      if (userId) {
-        await fetch('/api/send-push', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId, title: 'Order Status Updated', body: `Your order #${orderId.slice(0,6)} is now ${newStatus}.` })
-        });
-      }
-      loadOrders();
-    };
-
-    // ---------- Review Management ----------
-    async function loadPendingReviews() {
-      const reviewsSnap = await firebase.firestore().collection('reviews').where('status', '==', 'pending').orderBy('timestamp', 'desc').get();
-      const reviews = [];
-      reviewsSnap.forEach(doc => reviews.push({ id: doc.id, ...doc.data() }));
-
-      const reviewListDiv = document.getElementById('pendingReviewList');
-      if (reviews.length === 0) {
-        reviewListDiv.innerHTML = '<p>No pending reviews.</p>';
-        return;
-      }
-
-      reviewListDiv.innerHTML = reviews.map(r => `
-        <div class="review-item" style="border:1px solid #c8e6c9; border-radius:8px; padding:0.8rem; margin-bottom:0.8rem;">
-          <p><strong>Product ID:</strong> ${r.productId}</p>
-          <p><strong>User:</strong> ${r.userName || 'Anonymous'}</p>
-          <p><strong>Rating:</strong> ${r.rating}⭐</p>
-          <p><strong>Comment:</strong> ${r.comment || 'No comment.'}</p>
-          <div class="actions" style="margin-top:0.5rem;">
-            <button class="edit" onclick="approveReview('${r.id}')" style="background:#2e7d32;">Approve</button>
-            <button onclick="rejectReview('${r.id}')" style="background:#c62828;">Reject</button>
-          </div>
-        </div>
-      `).join('');
-    }
-
-    window.approveReview = async function(reviewId) {
-      await firebase.firestore().collection('reviews').doc(reviewId).update({ status: 'approved' });
-      alert('Review approved!');
-      loadPendingReviews();
-      // Optionally, update the product's average rating in the products collection
-      updateProductAverageRating(reviewId);
-    };
-
-    window.rejectReview = async function(reviewId) {
-      if (!confirm('Are you sure you want to reject this review? It will be permanently deleted.')) return;
-      await firebase.firestore().collection('reviews').doc(reviewId).delete();
-      alert('Review rejected and deleted.');
-      loadPendingReviews();
-    };
-
-    async function updateProductAverageRating(reviewId) {
-        // Fetch the product ID associated with the approved review
-        const reviewDoc = await firebase.firestore().collection('reviews').doc(reviewId).get();
-        if (!reviewDoc.exists || reviewDoc.data().status !== 'approved') return; // Only update for approved reviews
-
-        const productId = reviewDoc.data().productId;
-        const productRef = firebase.firestore().collection('products').doc(productId.toString());
-
-        // Get all approved reviews for this product
-        const reviewsSnap = await firebase.firestore().collection('reviews')
-            .where('productId', '==', productId)
-            .where('status', '==', 'approved')
-            .get();
-
-        if (reviewsSnap.empty) {
-            await productRef.update({ rating: 0 }); // No approved reviews, reset rating
-            return;
-        }
-
-        let totalRating = 0;
-        reviewsSnap.forEach(doc => {
-            totalRating += doc.data().rating;
-        });
-
-        const averageRating = (totalRating / reviewsSnap.size).toFixed(1);
-
-        // Update the product's rating in Firestore
-        await productRef.update({ rating: parseFloat(averageRating) });
-    }
-
-
-    // Initialize Firebase
     firebase.initializeApp({
       apiKey: "AIzaSyBPdBYIVg6k_9SOGuZYz-FV091nLdMgNbM",
       authDomain: "electrohub-kenya.firebaseapp.com",
@@ -397,12 +146,515 @@
       appId: "1:256960919112:web:7adc2189cb1be0f468ca7d"
     });
 
-    loadProducts();
-    loadPendingSellerProducts();
-    loadPendingSellerApplications();
-    loadOrders();
-    loadPendingReviews();
+    const auth = firebase.auth();
+    let adminProducts = [];
+    let adminOrders = [];
+    const LOW_STOCK_THRESHOLD = 10;
+    const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
+
+    async function adminApiFetch(url, options = {}) {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Please sign in to continue.');
+      const token = await user.getIdToken();
+      const headers = Object.assign({}, options.headers || {}, {
+        Authorization: `Bearer ${token}`
+      });
+      return fetch(url, { ...options, headers });
+    }
+
+    async function runAdminAction(action) {
+      try {
+        await action();
+      } catch (error) {
+        alert(error.message || 'The admin action could not be completed.');
+      }
+    }
+
+    // ---------- Product CRUD ----------
+    async function loadProducts() {
+      const res = await adminApiFetch('/api/products?approved=true');
+      if (!res.ok) throw new Error('Unable to load products.');
+      const products = await res.json();
+      adminProducts = Array.isArray(products) ? products : [];
+      renderInventoryAlerts();
+      renderAnalytics();
+      document.getElementById('productList').innerHTML = adminProducts.map(p => `
+        <div class="product-item">
+          <span>
+            ${escapeHTML(p.name)} - KES ${Number(p.priceKES).toLocaleString()} (${p.images?.length || 1} images)<br>
+            <small>Stock: ${p.stock === null || p.stock === undefined ? 'Not tracked' : `${Number(p.stock).toLocaleString()}${Number(p.stock) <= LOW_STOCK_THRESHOLD ? ' · LOW' : ''}`}</small>
+          </span>
+          <div class="actions">
+            <button class="edit" data-product-edit="${escapeHTML(p.id)}">Edit</button>
+            <button data-product-delete="${escapeHTML(p.id)}">Delete</button>
+          </div>
+        </div>
+      `).join('');
+      document.querySelectorAll('[data-product-edit]').forEach(button => {
+        button.addEventListener('click', () => {
+          const product = adminProducts.find(item => String(item.id) === button.dataset.productEdit);
+          if (product) editProduct(product);
+        });
+      });
+      document.querySelectorAll('[data-product-delete]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => deleteProduct(button.dataset.productDelete)));
+      });
+    }
+
+    function renderInventoryAlerts() {
+      const trackedProducts = adminProducts.filter(product => product.stock !== null && product.stock !== undefined);
+      const lowStockProducts = trackedProducts.filter(product => Number(product.stock) <= LOW_STOCK_THRESHOLD);
+      const untrackedCount = adminProducts.length - trackedProducts.length;
+      const summary = `<p>${lowStockProducts.length} low-stock product(s) at or below ${LOW_STOCK_THRESHOLD} units · ${untrackedCount} product(s) not tracked.</p>`;
+      const list = lowStockProducts.length
+        ? `<ul>${lowStockProducts.map(product => `<li>${escapeHTML(product.name)} — ${Number(product.stock).toLocaleString()} left</li>`).join('')}</ul>`
+        : '<p>No low-stock products.</p>';
+      document.getElementById('inventoryAlerts').innerHTML = summary + list;
+    }
+
+    function renderAnalytics() {
+      const orders = Array.isArray(adminOrders) ? adminOrders : [];
+      const products = Array.isArray(adminProducts) ? adminProducts : [];
+      const paidOrders = orders.filter(order => order.paymentStatus === 'paid');
+      const paidRevenue = paidOrders.reduce((sum, order) => sum + (Number(order.totalKES) || 0), 0);
+      const pendingPayments = orders.filter(order => !order.paymentStatus || order.paymentStatus === 'pending').length;
+      const activeOrders = orders.filter(order => (order.status || 'pending') !== 'delivered').length;
+      const lowStock = products.filter(product =>
+        product.stock !== null && product.stock !== undefined && Number(product.stock) <= LOW_STOCK_THRESHOLD
+      ).length;
+      const averagePaidOrder = paidOrders.length ? paidRevenue / paidOrders.length : 0;
+      const metrics = [
+        ['Orders in view', orders.length.toLocaleString()],
+        ['Verified paid revenue', `KES ${paidRevenue.toLocaleString()}`],
+        ['Orders marked paid', paidOrders.length.toLocaleString()],
+        ['Average paid order', `KES ${Math.round(averagePaidOrder).toLocaleString()}`],
+        ['Payment needs review', pendingPayments.toLocaleString()],
+        ['Open delivery orders', activeOrders.toLocaleString()],
+        ['Low-stock products', lowStock.toLocaleString()]
+      ];
+      document.getElementById('analyticsMetrics').innerHTML = metrics.map(([label, value]) => `
+        <div class="analytics-card"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong></div>
+      `).join('');
+
+      const productById = new Map(products.map(product => [String(product.id), product]));
+      const productTotals = new Map();
+      const categoryTotals = new Map();
+      orders.forEach(order => {
+        (Array.isArray(order.items) ? order.items : []).forEach(item => {
+          const itemId = String(item?.id ?? '');
+          const product = productById.get(itemId);
+          const name = String(item?.name || item?.productName || product?.name || 'Unknown product');
+          const quantity = Number.isInteger(Number(item?.quantity)) && Number(item.quantity) > 0
+            ? Number(item.quantity)
+            : 1;
+          const existing = productTotals.get(name) || { quantity: 0, revenue: 0 };
+          existing.quantity += quantity;
+          existing.revenue += (Number(item?.priceKES) || Number(product?.priceKES) || 0) * quantity;
+          productTotals.set(name, existing);
+          if (product?.category) categoryTotals.set(product.category, (categoryTotals.get(product.category) || 0) + quantity);
+        });
+      });
+
+      const topProducts = [...productTotals.entries()]
+        .sort((left, right) => right[1].quantity - left[1].quantity)
+        .slice(0, 5);
+      const topProductsContainer = document.getElementById('topProductsAnalytics');
+      if (!topProducts.length) {
+        topProductsContainer.innerHTML = '<p class="analytics-empty">No order item data is available yet.</p>';
+      } else {
+        const maxQuantity = topProducts[0][1].quantity;
+        topProductsContainer.innerHTML = topProducts.map(([name, data]) => `
+          <div class="analytics-row">
+            <span title="${escapeHTML(name)}">${escapeHTML(name)}</span>
+            <div class="analytics-bar" role="img" aria-label="${data.quantity} items ordered">
+              <span style="width:${Math.max(4, data.quantity / maxQuantity * 100)}%"></span>
+            </div>
+            <strong>${data.quantity.toLocaleString()}</strong>
+          </div>
+        `).join('');
+      }
+
+      const paymentCounts = new Map([
+        ['Paid', paidOrders.length],
+        ['Pending / not recorded', pendingPayments],
+        ['Failed', orders.filter(order => order.paymentStatus === 'failed').length],
+        ['Refunded', orders.filter(order => order.paymentStatus === 'refunded').length]
+      ]);
+      const maxPaymentCount = Math.max(1, ...paymentCounts.values());
+      const paymentContainer = document.getElementById('paymentBreakdownAnalytics');
+      paymentContainer.innerHTML = orders.length ? [...paymentCounts.entries()].map(([label, count]) => `
+        <div class="analytics-row">
+          <span>${escapeHTML(label)}</span>
+          <div class="analytics-bar" role="img" aria-label="${count} orders">
+            <span style="width:${count ? Math.max(4, count / maxPaymentCount * 100) : 0}%"></span>
+          </div>
+          <strong>${count.toLocaleString()}</strong>
+        </div>
+      `).join('') : '<p class="analytics-empty">No orders are available yet.</p>';
+
+      const topCategories = [...categoryTotals.entries()].sort((left, right) => right[1] - left[1]).slice(0, 3);
+      if (topCategories.length) {
+        const categoryList = topCategories.map(([name, quantity]) =>
+          `${escapeHTML(name)} (${quantity.toLocaleString()} items)`
+        ).join(' · ');
+        paymentContainer.insertAdjacentHTML('beforeend', `<p class="analytics-empty">Top categories by items ordered: ${categoryList}</p>`);
+      }
+    }
+
+    function editProduct(product) {
+      document.getElementById('name').value = product.name || '';
+      document.getElementById('category').value = product.category || '';
+      document.getElementById('priceKES').value = product.priceKES ?? '';
+      document.getElementById('image').value = product.image || '';
+      document.getElementById('imagesInput').value = Array.isArray(product.images) ? product.images.join(', ') : '';
+      document.getElementById('icon').value = product.icon || 'fa-box';
+      document.getElementById('rating').value = product.rating ?? 4.5;
+      document.getElementById('supplier').value = product.supplier || '';
+      document.getElementById('description').value = product.description || '';
+      document.getElementById('stock').value = product.stock ?? '';
+      document.getElementById('editId').value = product.id;
+      document.querySelector('#productForm button[type="submit"]').textContent = 'Update Product';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm('Delete this product?')) return;
+      const response = await adminApiFetch('/api/products', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Number(id) })
+      });
+      if (!response.ok) throw new Error('Unable to delete product.');
+      await loadProducts();
+    }
+
+    document.getElementById('productForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const id = document.getElementById('editId').value;
+        const image = document.getElementById('image').value.trim();
+        const images = document.getElementById('imagesInput').value.split(',').map(value => value.trim()).filter(Boolean);
+        const mainImageIndex = images.indexOf(image);
+        if (mainImageIndex === -1) images.unshift(image);
+        else if (mainImageIndex > 0) images.unshift(images.splice(mainImageIndex, 1)[0]);
+        const stockText = document.getElementById('stock').value;
+        const body = {
+          name: document.getElementById('name').value.trim(),
+          category: document.getElementById('category').value,
+          priceKES: Number(document.getElementById('priceKES').value),
+          image,
+          images,
+          icon: document.getElementById('icon').value,
+          rating: Number(document.getElementById('rating').value),
+          supplier: document.getElementById('supplier').value,
+          description: document.getElementById('description').value,
+          stock: stockText === '' ? null : Number(stockText)
+        };
+        if (id) body.id = Number(id);
+        const response = await adminApiFetch('/api/products', {
+          method: id ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.details?.join(' ') || error.error || 'Unable to save product.');
+        }
+        document.getElementById('productForm').reset();
+        document.getElementById('editId').value = '';
+        document.querySelector('#productForm button[type="submit"]').textContent = 'Add Product';
+        await loadProducts();
+      } catch (error) {
+        alert(error.message || 'Unable to save product.');
+      }
+    });
+
+    async function loadPendingSellerProducts() {
+      const response = await adminApiFetch('/api/products?approved=false');
+      if (!response.ok) throw new Error('Unable to load seller listings.');
+      const products = await response.json();
+      const container = document.getElementById('pendingSellerProducts');
+      if (!products.length) {
+        container.innerHTML = '<p>No pending seller listings.</p>';
+        return;
+      }
+      container.innerHTML = products.map(product => `
+        <div class="product-item">
+          <span>${escapeHTML(product.name)} — ${escapeHTML(product.seller_name || 'Seller')} · KES ${Number(product.priceKES).toLocaleString()}</span>
+          <div class="actions">
+            <button class="edit" data-listing-approve="${escapeHTML(product.id)}">Approve</button>
+            <button data-listing-reject="${escapeHTML(product.id)}">Reject</button>
+          </div>
+        </div>`).join('');
+      container.querySelectorAll('[data-listing-approve]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => updateSellerListing(button.dataset.listingApprove, true)));
+      });
+      container.querySelectorAll('[data-listing-reject]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => updateSellerListing(button.dataset.listingReject, false)));
+      });
+    }
+
+    async function updateSellerListing(id, approved) {
+      const response = await adminApiFetch('/api/products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Number(id), approved })
+      });
+      if (!response.ok) throw new Error('Unable to update seller listing.');
+      await Promise.all([loadPendingSellerProducts(), loadProducts()]);
+    }
+
+    async function loadPendingSellerApplications() {
+      const response = await adminApiFetch('/api/sellers?status=pending');
+      if (!response.ok) throw new Error('Unable to load seller applications.');
+      const sellers = await response.json();
+      const container = document.getElementById('pendingSellerApplications');
+      if (!sellers.length) {
+        container.innerHTML = '<p>No pending seller applications.</p>';
+        return;
+      }
+      container.innerHTML = sellers.map(seller => `
+        <div class="product-item">
+          <span><strong>${escapeHTML(seller.store_name)}</strong> — ${escapeHTML(seller.owner_name)} · ${escapeHTML(seller.email)}</span>
+          <div class="actions">
+            <button class="edit" data-seller-approve="${escapeHTML(seller.id)}">Approve</button>
+            <button data-seller-reject="${escapeHTML(seller.id)}">Reject</button>
+          </div>
+        </div>`).join('');
+      container.querySelectorAll('[data-seller-approve]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => updateSellerStatus(button.dataset.sellerApprove, 'approved')));
+      });
+      container.querySelectorAll('[data-seller-reject]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => updateSellerStatus(button.dataset.sellerReject, 'rejected')));
+      });
+    }
+
+    async function updateSellerStatus(id, status) {
+      const response = await adminApiFetch('/api/sellers', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: Number(id), status })
+      });
+      if (!response.ok) throw new Error('Unable to update seller application.');
+      await loadPendingSellerApplications();
+    }
+
+    async function loadOrders() {
+      const response = await adminApiFetch('/api/admin-data?resource=orders');
+      if (!response.ok) throw new Error('Unable to load orders.');
+      adminOrders = await response.json();
+      renderAnalytics();
+      const statuses = ['pending', 'confirmed', 'shipped', 'delivered'];
+      document.getElementById('orderList').innerHTML = adminOrders.length ? adminOrders.map(order => {
+        const fulfillmentStatus = order.status || 'pending';
+        const paymentStatus = order.paymentStatus || '';
+        const customer = order.customer || {};
+        const reference = order.paymentReference || order.paymentId || 'Not recorded';
+        return `
+          <div class="order-item">
+            <span>
+              <strong>${escapeHTML(customer.name || 'Guest')}</strong> — ${escapeHTML(order.id)}<br>
+              KES ${Number(order.totalKES || 0).toLocaleString()} · Delivery: ${escapeHTML(fulfillmentStatus)} · Payment: ${escapeHTML(paymentStatus || 'Not recorded')}<br>
+              <small>Payment reference: ${escapeHTML(reference)}</small>
+            </span>
+            <div class="actions">
+              <label>Delivery status
+                <select data-fulfillment="${escapeHTML(order.id)}">
+                  ${statuses.map(status => `<option value="${status}" ${status === fulfillmentStatus ? 'selected' : ''}>${status}</option>`).join('')}
+                </select>
+              </label>
+              <label>Payment status
+                <select data-payment="${escapeHTML(order.id)}">
+                  <option value="" ${!paymentStatus ? 'selected' : ''}>Not recorded</option>
+                  ${['pending', 'paid', 'failed', 'refunded'].map(status => `<option value="${status}" ${status === paymentStatus ? 'selected' : ''}>${status}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+          </div>`;
+      }).join('') : '<p>No orders yet.</p>';
+      document.querySelectorAll('[data-fulfillment]').forEach(select => {
+        select.addEventListener('change', () => runAdminAction(() => updateOrderStatus(select.dataset.fulfillment, select.value)));
+      });
+      document.querySelectorAll('[data-payment]').forEach(select => {
+        select.addEventListener('change', () => {
+          if (select.value) runAdminAction(() => updatePaymentStatus(select.dataset.payment, select.value));
+        });
+      });
+    }
+
+    async function updateOrderStatus(id, status) {
+      const response = await adminApiFetch('/api/admin-data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resource: 'order-status', id, status })
+      });
+      if (!response.ok) throw new Error('Unable to update delivery status.');
+      await loadOrders();
+    }
+
+    async function updatePaymentStatus(id, status) {
+      const response = await adminApiFetch('/api/admin-data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resource: 'payment-status', id, status })
+      });
+      if (!response.ok) throw new Error('Unable to update payment status.');
+      await loadOrders();
+    }
+
+    async function loadPendingReviews() {
+      const response = await adminApiFetch('/api/admin-data?resource=reviews');
+      if (!response.ok) throw new Error('Unable to load pending reviews.');
+      const reviews = await response.json();
+      const reviewList = document.getElementById('pendingReviewList');
+      if (!reviewList) return;
+      reviewList.innerHTML = reviews.length ? reviews.map(review => `
+        <div class="review-item" style="border:1px solid #c8e6c9;border-radius:8px;padding:0.8rem;margin-bottom:0.8rem;">
+          <p><strong>Product:</strong> ${escapeHTML(review.productId)}</p>
+          <p><strong>User:</strong> ${escapeHTML(review.userName || 'Anonymous')} · ${escapeHTML(review.rating)} stars</p>
+          <p>${escapeHTML(review.comment || 'No comment.')}</p>
+          <div class="actions">
+            <button class="edit" data-review-approve="${escapeHTML(review.id)}">Approve</button>
+            <button data-review-reject="${escapeHTML(review.id)}">Reject</button>
+          </div>
+        </div>`).join('') : '<p>No pending reviews.</p>';
+      reviewList.querySelectorAll('[data-review-approve]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => updateReview(button.dataset.reviewApprove, 'PUT')));
+      });
+      reviewList.querySelectorAll('[data-review-reject]').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(() => updateReview(button.dataset.reviewReject, 'DELETE')));
+      });
+    }
+
+    async function updateReview(id, method) {
+      if (method === 'DELETE' && !confirm('Reject and permanently delete this review?')) return;
+      const response = await adminApiFetch('/api/admin-data', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(method === 'PUT'
+          ? { resource: 'review-status', id, status: 'approved' }
+          : { resource: 'review', id })
+      });
+      if (!response.ok) throw new Error('Unable to update review.');
+      await loadPendingReviews();
+    }
+
+    document.getElementById('copilotForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const question = document.getElementById('copilotQuestion');
+      const submit = document.getElementById('copilotSubmit');
+      const messages = document.getElementById('copilotMessages');
+      const message = question.value.trim();
+      if (!message) return;
+      const questionElement = document.createElement('p');
+      questionElement.className = 'copilot-message';
+      questionElement.textContent = `You: ${message}`;
+      messages.appendChild(questionElement);
+      submit.disabled = true;
+      try {
+        const context = {
+          products: adminProducts.slice(0, 100),
+          orders: adminOrders.slice(0, 50).map(order => ({
+            ...order,
+            itemNames: (Array.isArray(order.items) ? order.items : []).map(item =>
+              typeof item === 'string' ? item : item.name || item.productName || 'Product'
+            )
+          }))
+        };
+        const response = await adminApiFetch('/api/admin-copilot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, context })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'The assistant could not answer.');
+        const answer = document.createElement('p');
+        answer.className = 'copilot-message';
+        answer.textContent = `Copilot: ${result.reply}`;
+        messages.appendChild(answer);
+        question.value = '';
+      } catch (error) {
+        const failure = document.createElement('p');
+        failure.className = 'copilot-message login-error';
+        failure.textContent = error.message || 'The assistant could not answer.';
+        messages.appendChild(failure);
+      } finally {
+        submit.disabled = false;
+        messages.scrollTop = messages.scrollHeight;
+      }
+    });
+
+    async function loadAdminDashboard() {
+      const requests = [
+        ['Products', loadProducts],
+        ['Orders', loadOrders],
+        ['Reviews', loadPendingReviews],
+        ['Seller listings', loadPendingSellerProducts],
+        ['Seller applications', loadPendingSellerApplications]
+      ];
+      for (const [label, load] of requests) {
+        try {
+          await load();
+        } catch (error) {
+          console.error(`${label} loading failed:`, error);
+          const target = {
+            Products: 'productList',
+            Orders: 'orderList',
+            Reviews: 'pendingReviewList',
+            'Seller listings': 'pendingSellerProducts',
+            'Seller applications': 'pendingSellerApplications'
+          }[label];
+          const element = document.getElementById(target);
+          if (element) element.textContent = `Unable to load ${label.toLowerCase()}. Please refresh or sign in again.`;
+        }
+      }
+    }
+
+    document.getElementById('adminLoginForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = document.getElementById('adminLoginButton');
+      const errorElement = document.getElementById('adminLoginError');
+      button.disabled = true;
+      errorElement.textContent = '';
+      try {
+        await auth.signInWithEmailAndPassword(
+          document.getElementById('adminEmail').value.trim(),
+          document.getElementById('adminPassword').value
+        );
+      } catch (error) {
+        errorElement.textContent = 'Sign-in failed. Check your email and password.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.getElementById('adminSignOut').addEventListener('click', () => auth.signOut());
+
+    auth.onAuthStateChanged(async user => {
+      const login = document.getElementById('adminLogin');
+      const dashboard = document.getElementById('adminDashboard');
+      const errorElement = document.getElementById('adminLoginError');
+      if (!user) {
+        dashboard.hidden = true;
+        login.hidden = false;
+        document.getElementById('adminPassword').value = '';
+        return;
+      }
+      try {
+        const response = await adminApiFetch('/api/admin-data?resource=access');
+        if (!response.ok) throw new Error('This account is not authorized to access the admin dashboard.');
+        login.hidden = true;
+        dashboard.hidden = false;
+        document.getElementById('adminStatus').textContent = `Signed in as ${user.email}`;
+        await loadAdminDashboard();
+      } catch (error) {
+        await auth.signOut();
+        login.hidden = false;
+        errorElement.textContent = error.message || 'Unable to verify admin access.';
+      }
+    });
   </script>
 </body>
 </html>
-

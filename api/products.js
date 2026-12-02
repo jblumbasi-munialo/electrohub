@@ -1,7 +1,76 @@
 // api/products.js
 const { Pool } = require('pg');
 const crypto = require('crypto');
+const { requireAdmin } = require('../lib/admin-auth');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+// Helper function for input validation
+function validateProductInput(product, isUpdate = false) {
+  const errors = [];
+
+  const { name, category, priceKES, image, images, icon, rating, supplier, description, stock } = product;
+
+  if (!isUpdate || name !== undefined) {
+    if (typeof name !== 'string' || name.trim() === '') errors.push('Name is required and must be a non-empty string.');
+    if (name && name.length > 255) errors.push('Name cannot exceed 255 characters.');
+  }
+
+  if (!isUpdate || category !== undefined) {
+    if (typeof category !== 'string' || category.trim() === '') errors.push('Category is required and must be a non-empty string.');
+    if (category && category.length > 100) errors.push('Category cannot exceed 100 characters.');
+  }
+
+  if (!isUpdate || priceKES !== undefined) {
+    if (!Number.isFinite(Number(priceKES)) || Number(priceKES) <= 0) errors.push('Price (KES) is required and must be a positive number.');
+  }
+
+  const isValidUrl = (url) => {
+    try { new URL(url); return true; } catch (e) { return false; }
+  };
+
+  if (!isUpdate || image !== undefined) {
+    if (typeof image !== 'string' || image.trim() === '') errors.push('Main image URL is required.');
+    if (image && !isValidUrl(image)) errors.push('Main image URL is invalid.');
+    if (image && image.length > 2048) errors.push('Main image URL cannot exceed 2048 characters.');
+  }
+
+  if (images !== undefined) {
+    if (!Array.isArray(images)) errors.push('Additional images must be an array of URLs.');
+    else {
+      for (const imgUrl of images) {
+        if (typeof imgUrl !== 'string' || imgUrl.trim() === '') errors.push('Additional image URLs cannot be empty.');
+        if (!isValidUrl(imgUrl)) errors.push(`Additional image URL "${imgUrl}" is invalid.`);
+        if (imgUrl.length > 2048) errors.push(`Additional image URL "${imgUrl}" cannot exceed 2048 characters.`);
+      }
+    }
+  }
+
+  if (icon !== undefined) {
+    if (typeof icon !== 'string' || icon.length > 50) errors.push('Icon must be a string and cannot exceed 50 characters.');
+  }
+
+  if (rating !== undefined) {
+    if (!Number.isFinite(Number(rating)) || Number(rating) < 0 || Number(rating) > 5) errors.push('Rating must be a number between 0 and 5.');
+  }
+
+  if (supplier !== undefined) {
+    if (typeof supplier !== 'string' || supplier.length > 255) errors.push('Supplier must be a string and cannot exceed 255 characters.');
+  }
+
+  if (description !== undefined) {
+    if (typeof description !== 'string' || description.length > 1000) errors.push('Description must be a string and cannot exceed 1000 characters.');
+  }
+
+  if (stock !== undefined && stock !== null && stock !== '') {
+    const stockValue = Number(stock);
+    if (!Number.isInteger(stockValue) || stockValue < 0) {
+      errors.push('Stock must be a non-negative whole number.');
+    }
+  }
+
+  return errors;
+}
+
 
 module.exports = async function handler(req, res) {
   try {
@@ -21,11 +90,13 @@ module.exports = async function handler(req, res) {
         seller_name TEXT DEFAULT 'ElectroHub',
         approved BOOLEAN DEFAULT TRUE,
         review_status TEXT DEFAULT 'approved',
+        stock INTEGER,
         created_at TIMESTAMP DEFAULT NOW()
       );
     `);
     await pool.query(`
       ALTER TABLE products ADD COLUMN IF NOT EXISTS review_status TEXT DEFAULT 'approved';
+      ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER;
       UPDATE products SET review_status = 'pending'
       WHERE seller_id <> '' AND approved = FALSE AND review_status = 'approved';
     `);
@@ -129,14 +200,33 @@ module.exports = async function handler(req, res) {
 
     // GET – return products by visibility or seller
     if (req.method === 'GET') {
-      const { sellerId, approved } = req.query || {};
-      const isAdmin = Boolean(process.env.ADMIN_SECRET && req.headers['x-admin-key'] === process.env.ADMIN_SECRET);
+      const { sellerId, approved, mine } = req.query || {};
+      const sellerToken = req.headers['x-seller-token'];
+      let isAdmin = false;
+      if (sellerId || approved !== undefined) {
+        isAdmin = await requireAdmin(req, res);
+        if (!isAdmin) return;
+      }
+
+      let sellerRecord = null;
+      if (sellerToken) {
+        const sellerTokenHash = crypto.createHash('sha256').update(sellerToken).digest('hex');
+        const sellerResult = await pool.query(
+          'SELECT id, status FROM sellers WHERE access_token_hash = $1',
+          [sellerTokenHash]
+        );
+        sellerRecord = sellerResult.rows[0] || null;
+      }
 
       let query = "SELECT * FROM products WHERE approved = TRUE AND review_status = 'approved' ORDER BY id";
       let params = [];
 
-      if ((sellerId || approved !== undefined) && !isAdmin) {
-        return res.status(401).json({ error: 'Unauthorized admin access.' });
+      if (mine === 'true') {
+        if (!sellerRecord) {
+          return res.status(401).json({ error: 'Seller token required.' });
+        }
+        query = 'SELECT * FROM products WHERE seller_id = $1 ORDER BY id DESC';
+        params = [String(sellerRecord.id)];
       }
 
       if (sellerId) {
@@ -150,25 +240,31 @@ module.exports = async function handler(req, res) {
       }
 
       const result = await pool.query(query, params);
-      const rows = result.rows.map(row => ({
-        ...row,
-        images: row.images ? (typeof row.images === 'string' ? JSON.parse(row.images) : row.images) : []
-      }));
+      const rows = result.rows.map(row => {
+        const product = {
+          ...row,
+          images: row.images ? (typeof row.images === 'string' ? JSON.parse(row.images) : row.images) : []
+        };
+        if (!isAdmin && mine !== 'true') delete product.stock;
+        return product;
+      });
       return res.status(200).json(rows);
     }
 
     // POST – add product (admin only)
     if (req.method === 'POST') {
-      const adminKey = req.headers['x-admin-key'];
       const sellerToken = req.headers['x-seller-token'];
-      const isAdmin = Boolean(process.env.ADMIN_SECRET && adminKey === process.env.ADMIN_SECRET);
-      const isAuthorized = isAdmin || Boolean(sellerToken);
-      if (!isAuthorized) return res.status(401).json({ error: 'Unauthorized' });
+      const isAdmin = sellerToken ? false : await requireAdmin(req, res);
+      if (!isAdmin && !sellerToken) return;
 
-      const { name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved } = req.body;
-      if (!name || !category || !Number.isFinite(Number(priceKES)) || Number(priceKES) <= 0 || !image) {
-        return res.status(400).json({ error: 'Missing or invalid required fields' });
+      const { name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved, stock } = req.body;
+
+      const validationErrors = validateProductInput(req.body);
+      if (validationErrors.length > 0) {
+        return res.status(400).json({ error: 'Validation failed', details: validationErrors });
       }
+
+      const stockValue = stock === undefined || stock === null || stock === '' ? null : Number(stock);
 
       let sellerId = '';
       let sellerNameValue = sellerName || 'ElectroHub';
@@ -186,9 +282,9 @@ module.exports = async function handler(req, res) {
       const approvedValue = isAdmin ? (approved !== false) : false;
       const reviewStatus = approvedValue ? 'approved' : 'pending';
       const result = await pool.query(
-        `INSERT INTO products (name, category, "priceKES", image, images, icon, rating, supplier, description, seller_id, seller_name, approved, review_status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-        [name, category, priceKES, image, JSON.stringify(imagesArr), icon||'fa-box', rating||4.5, supplier||'', description||'', sellerId || '', sellerNameValue, approvedValue, reviewStatus]
+        `INSERT INTO products (name, category, "priceKES", image, images, icon, rating, supplier, description, seller_id, seller_name, approved, review_status, stock)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+        [name, category, priceKES, image, JSON.stringify(imagesArr), icon||'fa-box', rating||4.5, supplier||'', description||'', sellerId || '', sellerNameValue, approvedValue, reviewStatus, stockValue]
       );
       const row = result.rows[0];
       row.images = imagesArr;
@@ -197,13 +293,21 @@ module.exports = async function handler(req, res) {
 
     // PUT – update product
     if (req.method === 'PUT') {
-      const adminKey = req.headers['x-admin-key'];
       const sellerToken = req.headers['x-seller-token'];
-      const isAdmin = Boolean(process.env.ADMIN_SECRET && adminKey === process.env.ADMIN_SECRET);
-      if (!isAdmin && !sellerToken) return res.status(401).json({ error: 'Unauthorized' });
+      const isAdmin = sellerToken ? false : await requireAdmin(req, res);
+      if (!isAdmin && !sellerToken) return;
 
-      const { id, name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved } = req.body;
+      const { id } = req.body;
       if (!id) return res.status(400).json({ error: 'Product ID required' });
+
+      const validationErrors = validateProductInput(req.body, true); // Pass true for isUpdate
+      if (validationErrors.length > 0) {
+        return res.status(400).json({ error: 'Validation failed', details: validationErrors });
+      }
+
+      const { name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved, stock } = req.body;
+      const stockValue = stock === undefined ? undefined : stock === null || stock === '' ? null : Number(stock);
+
 
       if (!isAdmin && sellerToken) {
         const sellerTokenHash = crypto.createHash('sha256').update(sellerToken).digest('hex');
@@ -219,7 +323,7 @@ module.exports = async function handler(req, res) {
       const updates = [];
       const values = [];
       let idx = 1;
-      for (const [key, val] of Object.entries({ name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved })) {
+      for (const [key, val] of Object.entries({ name, category, priceKES, image, images, icon, rating, supplier, description, sellerName, approved, stock: stockValue })) {
         if (!isAdmin && key === 'approved') continue;
         if (val !== undefined) {
           if (key === 'images') {
@@ -251,11 +355,32 @@ module.exports = async function handler(req, res) {
 
     // DELETE – remove product
     if (req.method === 'DELETE') {
-      const adminKey = req.headers['x-admin-key'];
-      if (!process.env.ADMIN_SECRET || adminKey !== process.env.ADMIN_SECRET) return res.status(401).json({ error: 'Unauthorized' });
-      const { id } = req.body;
-      if (!id) return res.status(400).json({ error: 'Product ID required' });
-      await pool.query('DELETE FROM products WHERE id = $1', [id]);
+      const { id } = req.body || {};
+      if (!Number.isInteger(Number(id)) || Number(id) <= 0) {
+        return res.status(400).json({ error: 'A valid product ID is required.' });
+      }
+
+      const sellerToken = req.headers['x-seller-token'];
+      if (sellerToken) {
+        const sellerTokenHash = crypto.createHash('sha256').update(sellerToken).digest('hex');
+        const result = await pool.query(
+          `DELETE FROM products p
+           USING sellers s
+           WHERE p.id = $1
+             AND p.seller_id = s.id::text
+             AND s.access_token_hash = $2
+             AND s.status = 'approved'
+           RETURNING p.id`,
+          [Number(id), sellerTokenHash]
+        );
+        if (result.rows.length === 0) {
+          return res.status(404).json({ error: 'Product not found or unavailable to this seller.' });
+        }
+      } else {
+        if (!await requireAdmin(req, res)) return;
+        const result = await pool.query('DELETE FROM products WHERE id = $1 RETURNING id', [Number(id)]);
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Product not found.' });
+      }
       return res.status(200).json({ success: true });
     }
 

@@ -14,11 +14,16 @@ The architecture should preserve the current fast path while introducing clear s
 - Product catalog with search, filters, sorting, favorites, cart, and comparison
 - Vercel serverless API routes
 - PostgreSQL-backed product catalog
+- Manually maintained product stock counts with admin alerts for stock at or below 10 units
 - Firebase Authentication and Firestore for users, orders, reviews, and product counters
-- Firebase Admin dashboard
-- AI assistant through Groq
+- Firebase Admin dashboard with email-allowlisted server authorization
+- Admin access requires Firebase email/password authentication, a verified email, and a comma-separated `ADMIN_EMAILS` Vercel environment variable; server routes verify Firebase ID tokens with `FIREBASE_SERVICE_ACCOUNT`.
+- Admin analytics summarize paid revenue, order/payment status, top ordered products and categories, and low stock from the latest 100 orders and current catalog; revenue counts only orders manually marked paid.
+- Seller portal supports applications, approval-gated listing submissions, seller-owned product edits/deletion, and stock counts; seller-submitted edits return to admin review.
+- Customer AI assistant and read-only admin copilot through Groq
 - Email confirmation through Resend
 - M-Pesa payment integration through IntaSend
+- IntaSend uses `INTASEND_ENV=sandbox` by default; set `INTASEND_ENV=production` or `INTASEND_API_URL` explicitly for a live provider endpoint
 - Local catalog fallback
 - Blockchain ledger prototype
 
@@ -26,12 +31,13 @@ The architecture should preserve the current fast path while introducing clear s
 
 - Product data is stored in PostgreSQL, while customer orders and authentication are in Firestore.
 - Product creation, editing, and deletion are implemented in one API route.
-- The admin dashboard directly calls Firestore for orders and reviews.
+- Firestore security rules still need review to keep client access limited to each customer's own data.
 - The order status API assumes a particular Firestore path and does not support a single canonical order model.
-- Seller ownership is not represented in the product model.
+- Seller ownership is stored on products and enforced for seller product edits/deletions; the seller credential is still an access token rather than Firebase-backed identity.
 - Product images are manually supplied as URLs.
-- Order status and payment status are not unified.
-- Analytics and reporting are not implemented.
+- Payment statuses are manually managed and are not yet reconciled with payment-provider callbacks.
+- Inventory counts are not yet synchronized with checkout or decremented automatically.
+- Analytics currently cover only the latest 100 orders loaded by the admin dashboard; lifetime and date-range reporting require a dedicated aggregated API.
 - Real-time order listeners are not implemented.
 - KYC and payment risk checks are not implemented.
 - Mobile clients cannot share the user experience without a stable API contract.

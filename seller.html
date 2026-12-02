@@ -15,47 +15,60 @@
     button { background: #2e7d32; color: white; border: none; font-weight: 700; cursor: pointer; margin-top: 1rem; }
     .status { padding: 0.5rem 0.75rem; background: #dff5e4; color: #1b5e20; border-radius: 999px; font-weight: 700; display: inline-block; }
     .small { font-size: 0.9rem; color: #3f5d44; }
+    .product-actions { display: flex; gap: 0.5rem; }
+    .product-actions button { width: auto; margin: 0; }
+    .product-actions .delete { background: #c62828; }
+    .product-message { min-height: 1.4em; margin-top: 0.75rem; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    @media (max-width: 600px) {
+      body { padding: 1rem; }
+      .container { padding: 1rem; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <h1>ElectroHub Seller Portal</h1>
-    <p class="small">This is the first seller onboarding and product ownership milestone.</p>
+    <p class="small">Apply to sell, submit products for review, and manage your listings.</p>
 
     <div class="grid">
       <div class="card">
         <h2>Seller onboarding</h2>
-        <label>Owner name</label>
-        <input id="ownerName" placeholder="Jane Doe" />
+        <form id="sellerForm">
+        <label for="ownerName">Owner name</label>
+        <input id="ownerName" placeholder="Jane Doe" autocomplete="name" required />
 
-        <label>Business name</label>
-        <input id="businessName" placeholder="Mifumo Tech Ltd" />
+        <label for="businessName">Business name</label>
+        <input id="businessName" placeholder="Mifumo Tech Ltd" required />
 
-        <label>Store name</label>
-        <input id="storeName" placeholder="Mifumo Gadgets" />
+        <label for="storeName">Store name</label>
+        <input id="storeName" placeholder="Mifumo Gadgets" required />
 
-        <label>Email</label>
-        <input id="sellerEmail" type="email" placeholder="seller@example.com" />
+        <label for="sellerEmail">Email</label>
+        <input id="sellerEmail" type="email" placeholder="seller@example.com" autocomplete="email" required />
 
-        <label>Phone</label>
-        <input id="sellerPhone" placeholder="+254712345678" />
+        <label for="sellerPhone">Phone</label>
+        <input id="sellerPhone" type="tel" placeholder="+254712345678" pattern="(\+254|0)[0-9]{9}" required />
 
-        <button id="createSellerBtn">Create Seller Profile</button>
+        <button id="createSellerBtn" type="submit">Create Seller Profile</button>
+        <p id="sellerFormMessage" class="product-message small" role="status" aria-live="polite"></p>
+        </form>
       </div>
 
       <div class="card">
-        <h2>Add seller product</h2>
+        <h2 id="productFormTitle">Add seller product</h2>
         <label>Seller ID</label>
-        <input id="sellerId" placeholder="Seller id from onboarding" />
+        <input id="sellerId" placeholder="Seller id from onboarding" readonly />
 
-        <label>Seller access token</label>
-        <input id="sellerToken" type="password" placeholder="Issued when the profile is created" />
+        <label for="sellerToken">Seller access token</label>
+        <input id="sellerToken" type="password" autocomplete="off" placeholder="Issued when the profile is created" />
 
-        <label>Product name</label>
-        <input id="productName" placeholder="Dell Latitude 7440" />
+        <form id="productForm">
+        <label for="productName">Product name</label>
+        <input id="productName" placeholder="Dell Latitude 7440" maxlength="255" required />
 
-        <label>Category</label>
-        <select id="productCategory">
+        <label for="productCategory">Category</label>
+        <select id="productCategory" required>
           <option>Smartphone</option>
           <option>Laptop</option>
           <option>Headphone</option>
@@ -64,16 +77,25 @@
           <option>Accessory</option>
         </select>
 
-        <label>Price (KES)</label>
-        <input id="productPrice" type="number" value="25000" />
+        <label for="productPrice">Price (KES)</label>
+        <input id="productPrice" type="number" min="1" step="1" value="25000" required />
 
-        <label>Main image URL</label>
-        <input id="productImage" placeholder="https://...jpg" />
+        <label for="productImage">Main image URL</label>
+        <input id="productImage" type="url" maxlength="2048" placeholder="https://...jpg" required />
 
-        <label>Seller display name</label>
-        <input id="sellerDisplayName" placeholder="Mifumo Gadgets" />
+        <label for="productStock">Stock quantity (optional)</label>
+        <input id="productStock" type="number" min="0" step="1" placeholder="Leave blank if unknown" />
 
-        <button id="createProductBtn">Create Product</button>
+        <label for="productDescription">Description</label>
+        <textarea id="productDescription" rows="3" maxlength="1000" placeholder="Product condition, features, and included accessories"></textarea>
+
+        <button id="optimizeDescriptionBtn" type="button" style="background: #1565c0; margin-top: 0.5rem; font-size: 0.85rem; padding: 0.5rem;">✨ Optimize Description with AI</button>
+
+        <button id="createProductBtn" type="submit" disabled>Submit for Review</button>
+
+        <button id="cancelProductEditBtn" type="button" hidden style="background:#6c757d;">Cancel Edit</button>
+        <p id="productFormMessage" class="product-message small" role="status" aria-live="polite"></p>
+        </form>
       </div>
     </div>
 
@@ -81,17 +103,40 @@
       <h2>Seller status</h2>
       <div id="sellerStatus" class="status">No seller loaded</div>
     </div>
+
+    <div class="card" style="margin-top: 1.5rem;">
+      <h2>My products</h2>
+      <div id="sellerProducts" class="small">No products loaded yet.</div>
+    </div>
   </div>
 
   <script>
+    const sellerForm = document.getElementById('sellerForm');
+    const productForm = document.getElementById('productForm');
     const createSellerBtn = document.getElementById('createSellerBtn');
-    const createProductBtn = document.getElementById('createProductBtn');
+        const createProductBtn = document.getElementById('createProductBtn');
+    const optimizeDescriptionBtn = document.getElementById('optimizeDescriptionBtn');
     const sellerStatus = document.getElementById('sellerStatus');
+
+    const sellerProducts = document.getElementById('sellerProducts');
+    const productFormMessage = document.getElementById('productFormMessage');
+    let sellerProductsData = [];
     document.getElementById('sellerToken').value = localStorage.getItem('electrohubSellerToken') || '';
+
+    function escapeHTML(value) {
+      return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[character]);
+    }
 
     async function refreshSellerStatus() {
       const sellerToken = document.getElementById('sellerToken').value.trim();
-      if (!sellerToken) return;
+      createProductBtn.disabled = true;
+      if (!sellerToken) {
+        sellerStatus.textContent = 'No seller loaded';
+        productFormMessage.textContent = 'Create a seller profile or enter your access token to continue.';
+        return;
+      }
 
       try {
         const res = await fetch('/api/sellers', { headers: { 'x-seller-token': sellerToken } });
@@ -100,15 +145,162 @@
         document.getElementById('sellerId').value = seller.id;
         sellerStatus.textContent = `Seller: ${seller.store_name} (${seller.status})`;
         sellerStatus.style.background = seller.status === 'approved' ? '#dff5e4' : '#fff1cc';
+        createProductBtn.disabled = seller.status !== 'approved';
+        productFormMessage.textContent = seller.status === 'approved'
+          ? 'Product listings are reviewed by ElectroHub before they appear in the storefront.'
+          : 'Product submissions unlock after an admin approves your seller profile.';
       } catch (error) {
         sellerStatus.textContent = error.message;
         sellerStatus.style.background = '#ffe2e2';
+        productFormMessage.textContent = 'Check your seller access token or contact ElectroHub for help.';
       }
     }
 
-    refreshSellerStatus();
+    async function refreshSellerProducts() {
+      const sellerToken = document.getElementById('sellerToken').value.trim();
+      if (!sellerToken) {
+        sellerProducts.textContent = 'No products loaded yet.';
+        return;
+      }
 
-    createSellerBtn.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/products?mine=true', { headers: { 'x-seller-token': sellerToken } });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to load your products.');
+        if (!Array.isArray(data)) throw new Error('The server returned an invalid product list.');
+        sellerProductsData = data;
+        if (sellerProductsData.length === 0) {
+          sellerProducts.innerHTML = '<p>No products have been created for this seller yet.</p>';
+          return;
+        }
+
+        sellerProducts.innerHTML = sellerProductsData.map(product => `
+          <div style="border:1px solid #dfeae0; border-radius:10px; padding:0.8rem; margin-bottom:0.75rem; display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+            <div>
+              <strong>${escapeHTML(product.name)}</strong><br>
+              <small>${escapeHTML(product.category)} · KES ${Number(product.priceKES).toLocaleString()} · Review: ${escapeHTML(product.review_status || 'pending')} · Stock: ${product.stock === null || product.stock === undefined ? 'Not tracked' : Number(product.stock).toLocaleString()}</small>
+            </div>
+            <div class="product-actions">
+              <button type="button" data-edit-product="${escapeHTML(product.id)}">Edit</button>
+              <button type="button" class="delete" data-delete-product="${escapeHTML(product.id)}">Delete</button>
+            </div>
+          </div>
+        `).join('');
+        sellerProducts.querySelectorAll('[data-edit-product]').forEach(button => {
+          button.addEventListener('click', () => editSellerProduct(button.dataset.editProduct));
+        });
+        sellerProducts.querySelectorAll('[data-delete-product]').forEach(button => {
+          button.addEventListener('click', () => deleteSellerProduct(button.dataset.deleteProduct));
+        });
+      } catch (error) {
+        sellerProducts.textContent = error.message || 'Unable to load your products.';
+        sellerProducts.style.color = '#b71c1c';
+      }
+    }
+
+    function editSellerProduct(productId) {
+      const product = sellerProductsData.find(item => String(item.id) === String(productId));
+      if (!product) return;
+      document.getElementById('productName').value = product.name || '';
+      document.getElementById('productCategory').value = product.category || 'Accessory';
+      document.getElementById('productPrice').value = product.priceKES ?? '';
+      document.getElementById('productImage').value = product.image || '';
+      document.getElementById('productStock').value = product.stock ?? '';
+      document.getElementById('productDescription').value = product.description || '';
+      productForm.dataset.editId = product.id;
+      document.getElementById('productFormTitle').textContent = `Edit product: ${product.name}`;
+      createProductBtn.textContent = 'Save and Resubmit for Review';
+      document.getElementById('cancelProductEditBtn').hidden = false;
+      productFormMessage.textContent = product.review_status === 'approved'
+        ? 'Saving changes will send this product for admin review again.'
+        : 'Update your listing and resubmit it for admin review.';
+      productForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function resetProductForm() {
+      productForm.reset();
+      delete productForm.dataset.editId;
+      document.getElementById('productFormTitle').textContent = 'Add seller product';
+      createProductBtn.textContent = 'Submit for Review';
+      document.getElementById('cancelProductEditBtn').hidden = true;
+      productFormMessage.textContent = '';
+    }
+
+    async function deleteSellerProduct(productId) {
+      const sellerToken = document.getElementById('sellerToken').value.trim();
+      if (!sellerToken) return alert('Seller token required.');
+      const confirmed = confirm('Delete this product?');
+      if (!confirmed) return;
+
+      try {
+        const res = await fetch('/api/products', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-seller-token': sellerToken
+          },
+          body: JSON.stringify({ id: productId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to delete product.');
+        await refreshSellerProducts();
+      } catch (error) {
+        alert(error.message);
+      }
+    }
+
+    document.getElementById('cancelProductEditBtn').addEventListener('click', resetProductForm);
+    document.getElementById('sellerToken').addEventListener('change', async () => {
+      await refreshSellerStatus();
+      await refreshSellerProducts();
+    });
+
+        refreshSellerStatus();
+    refreshSellerProducts();
+
+    optimizeDescriptionBtn.addEventListener('click', async () => {
+      const sellerToken = document.getElementById('sellerToken').value.trim();
+      const productName = document.getElementById('productName').value.trim();
+      const category = document.getElementById('productCategory').value;
+      const priceKES = document.getElementById('productPrice').value;
+      const description = document.getElementById('productDescription').value.trim();
+
+      if (!sellerToken) {
+        productFormMessage.textContent = 'Please enter your seller access token first.';
+        return;
+      }
+      if (!productName) {
+        productFormMessage.textContent = 'Please enter a product name for the AI to work with.';
+        return;
+      }
+
+      optimizeDescriptionBtn.disabled = true;
+      optimizeDescriptionBtn.textContent = '✨ AI is thinking...';
+      productFormMessage.textContent = 'Generating optimized description...';
+
+      try {
+        const res = await fetch('/api/seller-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productName, category, priceKES, description, sellerToken })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Optimization failed');
+
+        document.getElementById('productDescription').value = data.optimizedDescription;
+        productFormMessage.textContent = 'Description optimized successfully!';
+      } catch (error) {
+        productFormMessage.textContent = error.message || 'AI optimization failed.';
+      } finally {
+        optimizeDescriptionBtn.disabled = false;
+        optimizeDescriptionBtn.textContent = '✨ Optimize Description with AI';
+      }
+    });
+
+    sellerForm.addEventListener('submit', async event => {
+
+      event.preventDefault();
+      createSellerBtn.disabled = true;
       const payload = {
         ownerName: document.getElementById('ownerName').value.trim(),
         businessName: document.getElementById('businessName').value.trim(),
@@ -128,39 +320,49 @@
         document.getElementById('sellerId').value = data.id;
         document.getElementById('sellerToken').value = data.accessToken;
         localStorage.setItem('electrohubSellerToken', data.accessToken);
+        document.getElementById('sellerToken').value = data.accessToken;
         sellerStatus.textContent = `Seller created: ${data.store_name} is pending admin approval.`;
         sellerStatus.style.background = '#dff5e4';
-        alert('Seller created successfully.');
+        document.getElementById('sellerFormMessage').textContent = 'Keep the access token safe. Your profile is pending admin approval.';
+        await refreshSellerStatus();
+        await refreshSellerProducts();
       } catch (error) {
-        sellerStatus.textContent = error.message;
+        document.getElementById('sellerFormMessage').textContent = error.message || 'Seller onboarding failed.';
         sellerStatus.style.background = '#ffe2e2';
-        alert(error.message);
+      } finally {
+        createSellerBtn.disabled = false;
       }
     });
 
-    createProductBtn.addEventListener('click', async () => {
+    productForm.addEventListener('submit', async event => {
+      event.preventDefault();
       const sellerToken = document.getElementById('sellerToken').value.trim();
       if (!sellerToken) {
-        alert('Create a seller profile or enter its access token before submitting a product.');
+        productFormMessage.textContent = 'Create a seller profile or enter its access token before submitting a product.';
         return;
       }
+      createProductBtn.disabled = true;
+      productFormMessage.textContent = '';
+      const image = document.getElementById('productImage').value.trim();
+      const stockText = document.getElementById('productStock').value;
       const payload = {
         name: document.getElementById('productName').value.trim(),
         category: document.getElementById('productCategory').value,
         priceKES: Number(document.getElementById('productPrice').value),
-        image: document.getElementById('productImage').value.trim(),
-        images: [document.getElementById('productImage').value.trim()],
+        image,
+        images: [image],
         icon: 'fa-box',
         rating: 4.5,
         supplier: 'Seller Listing',
-        description: 'Seller-created listing.',
-        sellerName: document.getElementById('sellerDisplayName').value.trim() || 'Seller',
-        approved: false
+        description: document.getElementById('productDescription').value.trim(),
+        stock: stockText === '' ? null : Number(stockText)
       };
+      const editId = productForm.dataset.editId;
+      if (editId) payload.id = Number(editId);
 
       try {
         const res = await fetch('/api/products', {
-          method: 'POST',
+          method: editId ? 'PUT' : 'POST',
           headers: {
             'Content-Type': 'application/json',
             'x-seller-token': sellerToken
@@ -169,9 +371,15 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Product creation failed');
-        alert('Seller product submitted for review.');
+        resetProductForm();
+        productFormMessage.textContent = editId
+          ? 'Product updated and resubmitted for admin review.'
+          : 'Product submitted for admin review.';
+        await refreshSellerProducts();
       } catch (error) {
-        alert(error.message);
+        productFormMessage.textContent = error.details?.join(' ') || error.message || 'Unable to submit product.';
+      } finally {
+        createProductBtn.disabled = false;
       }
     });
   </script>

@@ -1,5 +1,6 @@
 const { Pool } = require('pg');
 const crypto = require('crypto');
+const { requireAdmin } = require('../lib/admin-auth');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 module.exports = async function handler(req, res) {
@@ -36,9 +37,7 @@ module.exports = async function handler(req, res) {
             return res.status(200).json(result.rows[0] || null);
           }
 
-          if (!process.env.ADMIN_SECRET || req.headers['x-admin-key'] !== process.env.ADMIN_SECRET) {
-        return res.status(401).json({ error: 'Unauthorized admin access.' });
-      }
+      if (!await requireAdmin(req, res)) return;
 
       const { id, email, status } = req.query || {};
       if (id) {
@@ -62,8 +61,22 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'POST') {
       const { email, phone, businessName, storeName, ownerName } = req.body || {};
-      if (!email || !phone || !businessName || !storeName || !ownerName) {
-        return res.status(400).json({ error: 'Missing required seller fields.' });
+      const sellerEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+      const sellerPhone = typeof phone === 'string' ? phone.trim().replace(/\s/g, '') : '';
+      const sellerBusinessName = typeof businessName === 'string' ? businessName.trim() : '';
+      const sellerStoreName = typeof storeName === 'string' ? storeName.trim() : '';
+      const sellerOwnerName = typeof ownerName === 'string' ? ownerName.trim() : '';
+      if (!sellerEmail || !sellerPhone || !sellerBusinessName || !sellerStoreName || !sellerOwnerName) {
+        return res.status(400).json({ error: 'Owner, business, store, email, and phone are required.' });
+      }
+      if (sellerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sellerEmail)) {
+        return res.status(400).json({ error: 'Enter a valid email address.' });
+      }
+      if (!/^(\+254|0)\d{9}$/.test(sellerPhone)) {
+        return res.status(400).json({ error: 'Enter a valid Kenyan phone number.' });
+      }
+      if ([sellerBusinessName, sellerStoreName, sellerOwnerName].some(value => value.length > 120)) {
+        return res.status(400).json({ error: 'Seller names must be 120 characters or fewer.' });
       }
 
       const accessToken = crypto.randomBytes(32).toString('hex');
@@ -72,7 +85,7 @@ module.exports = async function handler(req, res) {
         `INSERT INTO sellers (email, phone, business_name, store_name, owner_name, status, kyc_status, access_token_hash)
          VALUES ($1, $2, $3, $4, $5, 'pending', 'not_started', $6)
          RETURNING *`,
-        [email, phone, businessName, storeName, ownerName, accessTokenHash]
+        [sellerEmail, sellerPhone, sellerBusinessName, sellerStoreName, sellerOwnerName, accessTokenHash]
       );
 
       const { access_token_hash, ...seller } = result.rows[0];
@@ -80,10 +93,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === 'PUT') {
-      const adminKey = req.headers['x-admin-key'];
-      if (!process.env.ADMIN_SECRET || adminKey !== process.env.ADMIN_SECRET) {
-        return res.status(401).json({ error: 'Unauthorized admin access.' });
-      }
+      if (!await requireAdmin(req, res)) return;
 
       const { id, status, kycStatus } = req.body || {};
       if (!id) return res.status(400).json({ error: 'Seller id is required.' });
@@ -126,6 +136,9 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed.' });
   } catch (error) {
     console.error('Sellers API error:', error);
-    return res.status(500).json({ error: 'Internal server error', details: error.message });
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'A seller profile already exists for this email.' });
+    }
+    return res.status(500).json({ error: 'Unable to complete the seller request.' });
   }
 };

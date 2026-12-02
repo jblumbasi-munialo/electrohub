@@ -1,11 +1,17 @@
 // api/mpesa-stk.js
-const fetch = require('node-fetch');
-
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { phone, amount } = req.body;
-  if (!phone || !amount) return res.status(400).json({ error: 'Missing phone or amount' });
+  const { phone, amount, orderId, email } = req.body || {};
+  const normalizedPhone = String(phone || '').replace(/\s/g, '');
+  const numericAmount = Number(amount);
+  const customerEmail = String(email || '').trim();
+  if (!/^(\+254|0)\d{9}$/.test(normalizedPhone) ||
+      !Number.isInteger(numericAmount) || numericAmount <= 0 ||
+      typeof orderId !== 'string' || !orderId.trim() || orderId.length > 128 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+    return res.status(400).json({ error: 'A valid Kenyan phone, email, whole-number amount, and order ID are required.' });
+  }
 
   const apiKey = process.env.INTASEND_SECRET_KEY || process.env.MPESA_SECRET_KEY || process.env.MPESA_CONSUMER_KEY;
   if (!apiKey) {
@@ -15,7 +21,13 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const response = await fetch('https://sandbox.intasend.com/api/v1/checkout', {
+    const configuredUrl = String(process.env.INTASEND_API_URL || '').trim();
+    const sandboxMode = String(process.env.INTASEND_ENV || 'sandbox').trim().toLowerCase();
+    const providerUrl = configuredUrl ||
+      (sandboxMode === 'production'
+        ? 'https://payment.intasend.com/api/v1/checkout'
+        : 'https://sandbox.intasend.com/api/v1/checkout');
+    const response = await fetch(providerUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -23,17 +35,22 @@ module.exports = async function handler(req, res) {
       },
       body: JSON.stringify({
         currency: 'KES',
-        amount: amount,
-        phone_number: phone,
-        email: 'customer@example.com',
+        amount: numericAmount,
+        phone_number: normalizedPhone,
+        email: customerEmail,
         payment_method: 'MPESA',
-        comment: 'ElectroHub order',
+        comment: `ElectroHub order ${orderId}`,
       }),
     });
 
     const data = await response.json();
-    return res.status(response.ok ? 200 : 500).json(data);
+    if (!response.ok) {
+      console.error('M-Pesa provider request failed:', response.status, data);
+      return res.status(502).json({ error: 'The M-Pesa payment prompt could not be started.' });
+    }
+    return res.status(200).json(data);
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    console.error('M-Pesa request failed:', error);
+    return res.status(502).json({ error: 'The M-Pesa payment prompt could not be started.' });
   }
 };
