@@ -1,4 +1,4 @@
-// api/config.js
+﻿// api/config.js
 module.exports = async function handler(req, res) {
   const config = process.env.FIREBASE_CONFIG;
   if (!config) {
