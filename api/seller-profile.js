@@ -54,8 +54,13 @@ module.exports = async function handler(req, res) {
       );
     `);
 
-    const decoded = await verifyAuth(req, res);
+        const decoded = await verifyAuth(req, res);
     if (!decoded) return;
+
+    const profileCheck = await pool.query('SELECT role FROM profiles WHERE id = $1', [decoded.uid]);
+    if (!profileCheck.rows.length || profileCheck.rows[0].role !== 'seller') {
+      return res.status(403).json({ error: 'Access denied. Seller role required.' });
+    }
 
     if (req.method === 'GET') {
       const result = await pool.query(
