@@ -118,3 +118,4 @@ Every DoD item above references one of these. When a PR is reviewed, "principle 
 Append one line per session so future-you knows what changed and why.
 - **2026-12-02** — Fixed `seller_id` migration, wired `vercel dev` locally, restored `api/profile.js` after concat accident.
 - **2026-12-03** — Profile UI shipped (world-class standalone page + nav links). 8/8 tests passing. This checklist created.
+- **2026-12-03 (session 2)** — Product image uploads shipped end-to-end (compress → Firebase Storage → server validation). Fixed firebase-init auth/storage definitions and SDK version unification. `vercel dev` on Windows requires Development-scope env vars — `.env.local` edits alone are ignored. 22/22 tests.
