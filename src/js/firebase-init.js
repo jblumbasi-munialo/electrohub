@@ -7,26 +7,30 @@ import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "http
 let firebaseConfig = {};
 
 async function fetchFirebaseConfig() {
-    try {
-        const res = await fetch('/api/config');
-        firebaseConfig = await res.json();
-        if (!firebaseConfig.apiKey) throw new Error('Invalid Firebase config');
-        if (!firebaseConfig.storageBucket) {
-            console.warn('[firebase-init] storageBucket missing from /api/config — image uploads will fail');
-        }
-    } catch (e) {
-        console.error("Failed to load Firebase config:", e);
-        // Fallback or error handling for UI
+    const res = await fetch('/api/config');
+    if (!res.ok) throw new Error(`/api/config returned ${res.status}`);
+    firebaseConfig = await res.json();
+    if (!firebaseConfig.apiKey) throw new Error('Invalid Firebase config: apiKey missing');
+    if (!firebaseConfig.storageBucket) {
+        console.warn('[firebase-init] storageBucket missing — image uploads will fail');
     }
 }
 
-await fetchFirebaseConfig();
+try {
+    await fetchFirebaseConfig();
+} catch (e) {
+    console.error('[firebase-init] Config load failed. App will not function.', e);
+    document.body.insertAdjacentHTML('afterbegin',
+        `<div style="padding:16px;background:#fee2e2;color:#991b1b;font-family:system-ui;font-size:14px;border-bottom:1px solid #fca5a5" role="alert">
+        <strong>Configuration error.</strong> Firebase could not initialize. ${e.message}
+        </div>`);
+    throw e;
+}
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const storage = getStorage(app);
+const app       = initializeApp(firebaseConfig);
+const auth      = getAuth(app);
+const db        = getFirestore(app);
+const storage   = getStorage(app);
 const messaging = (() => { try { return getMessaging(app); } catch { return null; } })();
 
 export {
