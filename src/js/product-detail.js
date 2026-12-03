@@ -17,12 +17,12 @@ export async function openDetailModal(id) {
     let sliderHTML = '';
 
     if (allImages.length === 1) {
-        sliderHTML = `<img src="${allImages[0]}" style="max-width:100%; max-height:300px; border-radius:12px;" alt="${p.name}">`;
+        sliderHTML = `<img src="${allImages[0]}" loading="lazy" decoding="async" style="max-width:100%; max-height:300px; border-radius:12px;" alt="${p.name}">`;
     } else {
         sliderHTML = `
           <div style="position:relative; overflow:hidden; border-radius:12px;">
             <div id="detailSlider" style="display:flex; transition: transform 0.3s ease;">
-              ${allImages.map(img => `<img src="${img}" style="min-width:100%; max-height:300px; object-fit:contain;" alt="${p.name}">`).join('')}
+              ${allImages.map(img => `<img src="${img}" loading="lazy" decoding="async" style="min-width:100%; max-height:300px; object-fit:contain;" alt="${p.name}">`).join('')}
             </div>
             <button class="slider-btn left" data-direction="-1" aria-label="Previous image">‹</button>
             <button class="slider-btn right" data-direction="1" aria-label="Next image">›</button>
@@ -271,7 +271,7 @@ export async function loadCrossSell(productId) {
                 <div style="display:flex; gap:1rem; flex-wrap:wrap; justify-content:center;">
                   ${crossSellProducts.map(p => `
                     <div style="text-align:center; cursor:pointer;" onclick="window.openDetailModal(${p.id})">
-                      <img src="${p.images?.[0] || p.image}" style="width:80px;height:80px;object-fit:cover;border-radius:8px;">
+                      <img src="${p.images?.[0] || p.image}" alt="${p.name}" loading="lazy" decoding="async" style="width:80px;height:80px;object-fit:cover;border-radius:8px;">
                       <div style="font-size:0.8rem; max-width:80px; overflow:hidden; text-overflow:ellipsis;">${p.name}</div>
                       <div style="font-weight:bold;">KES ${p.priceKES.toLocaleString()}</div>
                     </div>

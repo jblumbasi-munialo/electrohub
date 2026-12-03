@@ -64,7 +64,7 @@ export function openCompareModal() {
     
     // Table Header (Product Names)
     html += '<thead><tr><th>Feature</th>';
-    productsToCompare.forEach(p => html += `<th><img src="${p.images?.[0] || p.image}" alt="${p.name}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;margin-bottom:0.5rem;"><br><strong>${p.name}</strong></th>`);
+    productsToCompare.forEach(p => html += `<th><img src="${p.images?.[0] || p.image}" alt="${p.name}" loading="lazy" decoding="async" style="width:60px;height:60px;object-fit:cover;border-radius:8px;margin-bottom:0.5rem;"><br><strong>${p.name}</strong></th>`);
     html += '</tr></thead>';
 
     // Table Body (Features)

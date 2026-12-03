@@ -24,8 +24,8 @@
 - [ ] **P0 / #1** No signed-URL or admin credential exposed in client code — uploads use Firebase Storage client SDK with auth rules
 - [ ] **P0 / #5** Upload failure surfaces a retry action to the user (toast + retry button, not silent)
 - [ ] **P1 / #2** Client-side compression before upload — max 500 KB output via canvas
-- [ ] **P1 / #2** Every rendered `<img>` has `loading="lazy"` (except above-the-fold hero)
-- [ ] **P1 / #6** `alt` attribute populated per product (seller can edit; defaults to product name)
+- [x] **P1 / #2** Every rendered `<img>` has `loading="lazy"` (except above-the-fold hero)
+- [x] **P1 / #6** `alt` attribute populated per product (seller can edit; defaults to product name)
 - [ ] **P1 / #6** Upload input is keyboard-accessible with visible focus
 - [ ] **P2 / #2** Served as WebP/AVIF with `<picture>` + `srcset`
 ### 2. Order lifecycle (cart → order → fulfilment)

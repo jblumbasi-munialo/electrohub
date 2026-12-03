@@ -318,7 +318,7 @@ function updateWishlistUI() {
   $('wishlistContent').innerHTML = favorites.length
     ? favorites.map(product => `
         <div style="display:flex;align-items:center;gap:1rem;margin-bottom:0.8rem;">
-          <img src="${escapeHTML(product.images?.[0] || product.image)}" alt="" style="width:50px;height:50px;object-fit:cover;border-radius:8px;" />
+          <img src="${escapeHTML(product.images?.[0] || product.image)}" alt="${escapeHTML(product.name)}" loading="lazy" style="width:50px;height:50px;object-fit:cover;border-radius:8px;" />
           <span style="flex:1;">${escapeHTML(product.name)}</span>
           <span style="font-weight:700;">KES ${product.priceKES.toLocaleString()}</span>
           <i class="fas fa-trash-alt" style="color:#c62828;cursor:pointer;" onclick="window.toggleFavorite(${product.id})"></i>
@@ -414,8 +414,8 @@ function openDetailModal(productId) {
   const images = product.images?.length ? product.images : (product.image ? [product.image] : []);
   $('detailContent').innerHTML = `
     <div style="text-align:center;">
-      ${images.length
-        ? `<img src="${escapeHTML(images[0])}" alt="${escapeHTML(product.name)}" style="max-width:100%;max-height:300px;border-radius:12px;" />`
+            ${images.length
+        ? `<img src="${escapeHTML(images[0])}" alt="${escapeHTML(product.name)}" loading="lazy" style="max-width:100%;max-height:300px;border-radius:12px;" />`
         : ''}
       <h2 style="margin-top:1rem;">${escapeHTML(product.name)}</h2>
       <p style="font-size:1.4rem;font-weight:bold;color:#1b5e20;">KES ${product.priceKES.toLocaleString()}</p>

@@ -78,9 +78,9 @@ export function renderProducts(filtered = null) {
         const isCompared = compareList.includes(p.id);
         const firstImg = p.images?.[0] || p.image;
         return `
-            <div class="product-card" onclick="openDetailModal(${p.id})">
+                        <div class="product-card" onclick="openDetailModal(${p.id})">
                 <div class="product-img">
-                    <img src="${firstImg}" alt="${p.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+                    <img src="${firstImg}" alt="${p.name}" loading="lazy" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
                     <i class="fas ${p.icon||'fa-box'} fallback-icon" style="display:none;"></i>
                     <div class="fav-btn ${isFav?'active':''}" onclick="event.stopPropagation(); window.toggleFavorite(${p.id})">
                         <i class="${isFav?'fas':'far'} fa-heart"></i>
@@ -127,7 +127,7 @@ export async function loadPopularProducts() {
             return `
                 <div class="product-card" onclick="window.openDetailModal(${p.id})">
                     <div class="product-img">
-                        <img src="${firstImg}" alt="${p.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+                        <img src="${firstImg}" alt="${p.name}" loading="lazy" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
                         <i class="fas ${p.icon||'fa-box'} fallback-icon" style="display:none;"></i>
                         <div class="fav-btn ${isFav?'active':''}" onclick="event.stopPropagation(); window.toggleFavorite(${p.id})">
                             <i class="${isFav?'fas':'far'} fa-heart"></i>
