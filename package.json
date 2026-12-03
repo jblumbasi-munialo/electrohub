@@ -8,6 +8,6 @@
     "resend": "^3.2.0"
   },
   "scripts": {
-    "test": "node --test test/smoke.test.js"
+    "test": "node --test test/*.test.js"
   }
 }

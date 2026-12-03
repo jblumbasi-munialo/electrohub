@@ -80,7 +80,7 @@ module.exports = async function handler(req, res) {
       );
 
       const result = await pool.query(
-        `SELECT p.*, s.business_name, s.location, s.bio, s.verified
+        `        SELECT p.*, s.business_name, s.location, s.bio, s.mpesa_phone, s.mpesa_till, s.verified
          FROM profiles p
          LEFT JOIN seller_profiles s ON p.id = s.profile_id
          WHERE p.id = $1`,
@@ -91,7 +91,7 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'GET') {
       let result = await pool.query(
-        `SELECT p.*, s.business_name, s.location, s.bio, s.verified
+        `SELECT p.*, s.business_name, s.location, s.bio, s.mpesa_phone, s.mpesa_till, s.verified
          FROM profiles p
          LEFT JOIN seller_profiles s ON p.id = s.profile_id
          WHERE p.id = $1`,
@@ -106,7 +106,7 @@ module.exports = async function handler(req, res) {
           [uid, email, decoded.name || (email ? email.split('@')[0] : 'user')]
         );
         result = await pool.query(
-          `SELECT p.*, s.business_name, s.location, s.bio, s.verified
+          `SELECT p.*, s.business_name, s.location, s.bio, s.mpesa_phone, s.mpesa_till, s.verified
            FROM profiles p
            LEFT JOIN seller_profiles s ON p.id = s.profile_id
            WHERE p.id = $1`,
@@ -155,7 +155,7 @@ module.exports = async function handler(req, res) {
       }
 
       const profileResult = await pool.query(
-        `SELECT p.*, s.business_name, s.location, s.bio, s.verified
+        `SELECT p.*, s.business_name, s.location, s.bio, s.mpesa_phone, s.mpesa_till, s.verified
          FROM profiles p
          LEFT JOIN seller_profiles s ON p.id = s.profile_id
          WHERE p.id = $1`,
