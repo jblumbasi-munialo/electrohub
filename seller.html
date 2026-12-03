@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ElectroHub Seller Portal</title>
-  <style>
+    <style>
     body { font-family: Arial, sans-serif; background: #edf7ee; margin: 0; padding: 2rem; color: #111; }
     .container { max-width: 980px; margin: 0 auto; background: white; border-radius: 18px; padding: 2rem; box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
     h1 { color: #1b5e20; }
@@ -20,6 +20,24 @@
     .product-actions .delete { background: #c62828; }
     .product-message { min-height: 1.4em; margin-top: 0.75rem; }
     button:disabled { opacity: 0.6; cursor: wait; }
+    .product-image-field { display: flex; flex-direction: column; gap: 8px; margin-top: 0.5rem; }
+    .image-file-label {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px; border: 1px dashed #cbd5e1; border-radius: 8px;
+      cursor: pointer; font-weight: 500; color: #1e40af;
+      background: #f8fafc; min-height: 44px;
+      transition: background .15s, border-color .15s;
+    }
+    .image-file-label:hover, .image-file-label:focus-visible {
+      background: #eff6ff; border-color: #2563eb;
+      outline: 2px solid #2563eb; outline-offset: 2px;
+    }
+    .image-status { font-size: 13px; color: #6b7280; min-height: 18px; }
+    .image-status.error { color: #dc2626; }
+    .image-preview {
+      max-width: 240px; max-height: 240px; border-radius: 8px;
+      border: 1px solid #e5e7eb; object-fit: cover; margin-top: 4px;
+    }
     @media (max-width: 600px) {
       body { padding: 1rem; }
       .container { padding: 1rem; }
@@ -83,8 +101,21 @@
         <label for="productPrice">Price (KES)</label>
         <input id="productPrice" type="number" min="1" step="1" value="25000" required />
 
-        <label for="productImage">Main image URL</label>
-        <input id="productImage" type="url" maxlength="2048" placeholder="https://...jpg" required />
+                <label for="productImage">Product Image</label>
+        <div class="product-image-field">
+          <label for="productImageFile" class="image-file-label" tabindex="0" role="button">
+            <i class="fa-solid fa-camera" aria-hidden="true"></i>
+            <span>Upload from device</span>
+          </label>
+          <input id="productImageFile" type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Upload product image from your device" hidden>
+          <input id="productImage" type="url" maxlength="2048"
+            placeholder="…or paste an https:// image URL" required
+            aria-label="Product image URL">
+          <div id="productImageStatus" class="image-status" role="status" aria-live="polite"></div>
+          <img id="productImagePreview" class="image-preview" alt="Product image preview" hidden>
+        </div>
 
         <label for="productStock">Stock quantity (optional)</label>
         <input id="productStock" type="number" min="0" step="1" placeholder="Leave blank if unknown" />
@@ -113,7 +144,7 @@
     </div>
   </div>
 
-  <script>
+    <script>
     const sellerForm = document.getElementById('sellerForm');
     const productForm = document.getElementById('productForm');
     const createSellerBtn = document.getElementById('createSellerBtn');
@@ -387,6 +418,46 @@
         productFormMessage.textContent = error.details?.join(' ') || error.message || 'Unable to submit product.';
       } finally {
         createProductBtn.disabled = false;
+      }
+    });
+  </script>
+  <script type="module">
+    import { uploadProductImage } from './src/js/image-upload.js';
+    const fileInput = document.getElementById('productImageFile');
+    const urlInput  = document.getElementById('productImage');
+    const status    = document.getElementById('productImageStatus');
+    const preview   = document.getElementById('productImagePreview');
+    function setStatus(msg, isError = false) {
+      status.textContent = msg;
+      status.classList.toggle('error', isError);
+    }
+    function setPreview(url) {
+      if (url) { preview.src = url; preview.hidden = false; }
+      else { preview.removeAttribute('src'); preview.hidden = true; }
+    }
+    urlInput.addEventListener('change', () => setPreview(urlInput.value.trim()));
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      fileInput.disabled = true;
+      setStatus('Compressing…');
+      try {
+        const { url, bytes } = await uploadProductImage(file, {
+          onProgress: (stage) => {
+            const labels = { compressing: 'Compressing…', uploading: 'Uploading…',
+                             finalizing: 'Finalizing…', done: 'Done' };
+            setStatus(labels[stage] || stage);
+          },
+        });
+        urlInput.value = url;
+        setPreview(url);
+        setStatus(`Uploaded ${Math.round(bytes / 1024)} KB`, false);
+      } catch (err) {
+        setStatus(`Upload failed: ${err.message}`, true);
+        console.error('Product image upload failed:', err);
+      } finally {
+        fileInput.disabled = false;
+        fileInput.value = '';
       }
     });
   </script>

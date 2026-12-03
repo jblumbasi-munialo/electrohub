@@ -5,6 +5,19 @@ const { requireAdmin } = require('../lib/admin-auth');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 // Helper function for input validation
+function isValidImageUrl(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 2048) return false;
+  if (trimmed.toLowerCase().startsWith('data:')) return false;
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function validateProductInput(product, isUpdate = false) {
   const errors = [];
 
@@ -31,9 +44,9 @@ function validateProductInput(product, isUpdate = false) {
     try { new URL(url); return true; } catch (e) { return false; }
   };
 
-  if (!isUpdate || image !== undefined) {
+    if (!isUpdate || image !== undefined) {
     if (typeof image !== 'string' || image.trim() === '') errors.push('Main image URL is required.');
-    if (image && !isValidUrl(image)) errors.push('Main image URL is invalid.');
+    if (image && !isValidImageUrl(image)) errors.push('Main image URL must be a valid https:// URL.');
     if (image && image.length > 2048) errors.push('Main image URL cannot exceed 2048 characters.');
   }
 
@@ -42,7 +55,7 @@ function validateProductInput(product, isUpdate = false) {
     else {
       for (const imgUrl of images) {
         if (typeof imgUrl !== 'string' || imgUrl.trim() === '') errors.push('Additional image URLs cannot be empty.');
-        if (!isValidUrl(imgUrl)) errors.push(`Additional image URL "${imgUrl}" is invalid.`);
+        if (!isValidImageUrl(imgUrl)) errors.push(`Additional image URL "${imgUrl}" must be a valid https:// URL.`);
         if (imgUrl.length > 2048) errors.push(`Additional image URL "${imgUrl}" cannot exceed 2048 characters.`);
       }
     }
