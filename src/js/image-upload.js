@@ -1,9 +1,7 @@
 // src/js/image-upload.js
 // Uploads a compressed image to Firebase Storage and returns a public URL.
-// Requires the user to be Firebase-signed-in (Storage rules enforce ownership).
-import { auth } from './firebase-init.js';
+import { auth, storage, storageRef, uploadBytes, getDownloadURL } from './firebase-init.js';
 import { compressImage, extensionFor } from './image-compress.js';
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
 
 export async function uploadProductImage(file, { onProgress } = {}) {
   const user = auth.currentUser;
@@ -13,7 +11,6 @@ export async function uploadProductImage(file, { onProgress } = {}) {
   onProgress?.('compressing');
   const compressed = await compressImage(file);
   onProgress?.('uploading');
-  const storage = getStorage();
   const ext = extensionFor(compressed);
   const filename = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
   const path = `products/${user.uid}/${filename}`;

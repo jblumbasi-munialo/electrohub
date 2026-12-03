@@ -1,6 +1,7 @@
-import { auth } from './firebase-init.js';
-import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js';
+import {
+  auth, storage, storageRef, uploadBytes, getDownloadURL,
+  onAuthStateChanged, signOut,
+} from './firebase-init.js';
 
 const $ = (id) => document.getElementById(id);
 const state = { user: null, profile: null, original: null, dirty: false, saving: false };
@@ -137,7 +138,6 @@ async function onAvatarChange(e) {
   const objectUrl = URL.createObjectURL(file);
   $('avatar').innerHTML = `<img src="${objectUrl}" alt="">`;
   try {
-    const storage = getStorage();
     const path = `avatars/${state.user.uid}.${(file.name.split('.').pop() || 'jpg').toLowerCase()}`;
     const sRef = storageRef(storage, path);
     await uploadBytes(sRef, file);
