@@ -101,13 +101,6 @@ module.exports = async function handler(req, res) {
         created_at TIMESTAMP DEFAULT NOW()
       );
     `);
-        await pool.query(`
-      ALTER TABLE products ADD COLUMN IF NOT EXISTS review_status TEXT DEFAULT 'approved';
-      ALTER TABLE products ADD COLUMN IF NOT EXISTS stock INTEGER;
-      ALTER TABLE products ADD COLUMN IF NOT EXISTS seller_id TEXT;
-      UPDATE products SET review_status = 'pending'
-      WHERE seller_id IS NOT NULL AND seller_id <> '' AND approved = FALSE AND review_status = 'approved';
-    `);
 
     const { rows: countRows } = await pool.query('SELECT COUNT(*)::int AS count FROM products');
     if (countRows[0].count === 0) {
