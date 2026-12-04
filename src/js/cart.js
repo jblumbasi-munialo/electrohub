@@ -1,6 +1,7 @@
 import { blockchain } from "./blockchain.js";
 import { products, incrementProductCounter, loadPopularProducts } from "./product-listing.js";
 import { openModal, closeModal } from "./utils.js";
+import { auth } from "./firebase-init.js";
 
 export let cart = [];
 
@@ -13,22 +14,19 @@ export function loadCart() {
     if (saved) {
         try {
             const parsed = JSON.parse(saved);
-            // Filter out items that no longer exist in the products list
             cart = parsed.filter(item => products.some(p => p.id === item.id));
-            // Update item details in cart from current product data (e.g., name, price, image)
             cart.forEach(item => {
                 const product = products.find(p => p.id === item.id);
                 if (product) {
                     item.name = product.name;
                     item.priceKES = product.priceKES;
                     item.image = product.image;
-                    // Ensure quantity is a number and positive
                     item.quantity = Math.max(1, parseInt(item.quantity, 10) || 1);
                 }
             });
         } catch (e) {
             console.error("Error loading cart from localStorage:", e);
-            cart = []; // Reset cart on error
+            cart = [];
         }
     } else {
         cart = [];
@@ -51,7 +49,6 @@ export async function addToCart(productId) {
     saveCart();
     updateCartUI();
     
-    // Blockchain integration
     const productName = products.find(p => p.id === productId)?.name || `Product ${productId}`;
     await blockchain.addBlock({ type: 'cart_add', productId, productName });
     
@@ -70,6 +67,8 @@ export function updateCartUI() {
     const cartItemsList = document.getElementById('cartItemsList');
     const cartTotalSpan = document.getElementById('cartTotal');
     const placeOrderBtn = document.getElementById('placeOrderBtn');
+
+    if (!cartCountSpan || !cartItemsList || !cartTotalSpan || !placeOrderBtn) return;
 
     const totalQuantity = cart.reduce((sum, item) => sum + item.quantity, 0);
     cartCountSpan.textContent = totalQuantity;
@@ -94,32 +93,58 @@ export function updateCartUI() {
 }
 
 export async function placeOrder(userId, customerInfo) {
-    const total = cart.reduce((s, i) => s + (i.priceKES * i.quantity), 0);
-    const orderData = {
-        items: cart.map(i => ({ id: i.id, name: i.name, priceKES: i.priceKES, quantity: i.quantity })),
-        totalKES: total,
-        timestamp: new Date().toISOString(),
-        status: 'pending',
-        customer: customerInfo,
-        userId: userId || null
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+        alert('Please sign in to place an order.');
+        return;
+    }
+    const token = await currentUser.getIdToken();
+
+    const orderPayload = {
+        items: cart.map(i => ({ id: i.id, quantity: i.quantity })),
+        customer: {
+            name: customerInfo.name || currentUser.displayName || 'Customer',
+            email: customerInfo.email || currentUser.email || '',
+            phone: customerInfo.phone || ''
+        }
     };
 
     try {
-        const docRef = await db.collection('orders').add(orderData);
-        await blockchain.addBlock({ type: 'order_placed', orderId: docRef.id, totalKES: total });
-
-        // Send confirmation email via API
-        await fetch('/api/send-email', {
+        const response = await fetch('/api/orders', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                to: customerInfo.email,
-                subject: `ElectroHub Order Confirmation – #${docRef.id.slice(0, 6)}`,
-                html: `<h2>Thank you, ${customerInfo.name}!</h2><p>Your order total is <strong>KES ${total.toLocaleString()}</strong>.</p><p>We'll notify you when it ships.</p><ul>${cart.map(i => `<li>${i.name} x${i.quantity} – KES ${(i.priceKES * i.quantity).toLocaleString()}</li>`).join('')}</ul>`
-            })
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(orderPayload)
         });
 
-        alert('Order placed successfully! Check your email for confirmation.');
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || 'Failed to place order.');
+        }
+
+        const orderId = data.order.id;
+        const total = data.order.total_kes;
+
+        await blockchain.addBlock({ type: 'order_placed', orderId, totalKES: total });
+
+        if (customerInfo.phone) {
+            try {
+                await fetch('/api/mpesa-stk', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        orderId: String(orderId),
+                        phone: customerInfo.phone
+                    })
+                });
+            } catch (err) {
+                console.error("M-Pesa STK push error:", err);
+            }
+        }
+
+        alert(`Order #${orderId} placed successfully! Total: KES ${total.toLocaleString()}`);
         cart = []; 
         saveCart(); 
         updateCartUI();
