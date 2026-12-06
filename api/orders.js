@@ -13,10 +13,20 @@ async function verifyAuth(req, res) {
     res.status(401).json({ error: 'Authentication required.' });
     return null;
   }
+
+  let firebaseAdmin;
   try {
-    const { firebaseAdmin } = getFirebaseAdmin();
+    ({ firebaseAdmin } = getFirebaseAdmin());
+  } catch (err) {
+    console.error('Firebase Admin initialization failed:', err.message);
+    res.status(500).json({ error: 'Authentication service is not configured.' });
+    return null;
+  }
+
+  try {
     return await firebaseAdmin.auth().verifyIdToken(token);
   } catch (err) {
+    console.error('Firebase ID token verification failed:', err.message);
     res.status(401).json({ error: 'Invalid or expired token.' });
     return null;
   }
