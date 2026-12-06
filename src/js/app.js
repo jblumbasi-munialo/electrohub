@@ -473,48 +473,51 @@ async function handleSaveProfile() {
   }
 }
 
-async function placeOrder(userId, customer) {
-  if (!firebaseReady) {
-    alert('Checkout is unavailable until Firebase is configured.');
+async function placeOrder(customer) {
+  if (!firebaseReady || !auth?.currentUser) {
+    alert('Please sign in to place an order.');
     return;
   }
   if (!cart.length) return;
-  const button = $('confirmGuestOrderBtn');
-  if (button) button.disabled = true;
   if ($('placeOrderBtn')) $('placeOrderBtn').disabled = true;
   try {
-    const total = cart.reduce((sum, item) => sum + item.priceKES * item.quantity, 0);
-    const orderData = {
-      items: cart.map(item => ({
-        id: item.id,
-        name: item.name,
-        priceKES: item.priceKES,
-        quantity: item.quantity
-      })),
-      totalKES: total,
-      timestamp: firebase.firestore.FieldValue.serverTimestamp(),
-      status: 'pending',
-      paymentStatus: 'pending',
-      paymentMethod: 'mpesa',
-      customer,
-      userId: userId || null
-    };
-    const orderReference = await db.collection('orders').add(orderData);
+    const token = await auth.currentUser.getIdToken();
+    const phone = String(customer.phone || '').replace(/\s/g, '');
+    const normalizedPhone = phone.startsWith('0') ? `+254${phone.slice(1)}` : phone;
+    const orderResponse = await fetch('/api/orders', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        items: cart.map(item => ({ id: item.id, quantity: item.quantity })),
+        customer: { ...customer, phone: normalizedPhone }
+      })
+    });
+    const orderData = await orderResponse.json();
+    if (!orderResponse.ok) {
+      throw new Error(orderData.error || 'Failed to place order.');
+    }
+
+    const orderId = String(orderData.order.id);
+    const total = Number(orderData.order.total_kes);
     let paymentPromptSent = false;
     try {
       const paymentResponse = await fetch('/api/mpesa-stk', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
         body: JSON.stringify({
-          phone: customer.phone,
-          amount: total,
-          orderId: orderReference.id,
+          phone,
+          orderId,
           email: customer.email
         })
       });
       const paymentData = await paymentResponse.json();
-      if (!paymentResponse.ok || !paymentData.id) throw new Error(paymentData.error || 'M-Pesa prompt failed.');
-      await orderReference.update({ paymentReference: String(paymentData.id) });
+      if (!paymentResponse.ok) throw new Error(paymentData.error || 'M-Pesa prompt failed.');
       paymentPromptSent = true;
     } catch (error) {
       console.warn('M-Pesa prompt failed.', error);
@@ -525,7 +528,7 @@ async function placeOrder(userId, customer) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           to: customer.email,
-          subject: `ElectroHub Order Confirmation - #${orderReference.id.slice(0, 6)}`,
+          subject: `ElectroHub Order Confirmation - #${orderId.slice(0, 6)}`,
           html: `<h2>Thank you, ${escapeHTML(customer.name)}!</h2><p>Your order total is <strong>KES ${total.toLocaleString()}</strong>.</p><p>Payment remains pending until manually verified.</p>`
         })
       });
@@ -533,18 +536,16 @@ async function placeOrder(userId, customer) {
       console.warn('Confirmation email unavailable.', error);
     }
     alert(paymentPromptSent
-      ? `Order #${orderReference.id.slice(0, 6)} placed. Check your phone for the M-Pesa prompt. Payment remains pending until verified.`
-      : `Order #${orderReference.id.slice(0, 6)} was saved, but the M-Pesa prompt could not be started. Contact ElectroHub to arrange payment.`);
+      ? `Order #${orderId.slice(0, 6)} placed. Check your phone for the M-Pesa prompt. Payment remains pending until verified.`
+      : `Order #${orderId.slice(0, 6)} was saved, but the M-Pesa prompt could not be started. Contact ElectroHub to arrange payment.`);
     cart = [];
     saveCart();
     updateCartUI();
     closeModal('cartModal');
-    closeModal('guestCheckoutModal');
   } catch (error) {
     console.error('Order failed.', error);
     alert(error.message || 'Order failed. Please try again.');
   } finally {
-    if (button) button.disabled = false;
     if ($('placeOrderBtn')) $('placeOrderBtn').disabled = cart.length === 0;
   }
 }
@@ -553,32 +554,33 @@ async function viewOrders() {
   if (!firebaseReady || !auth?.currentUser) return alert('Please sign in to view orders.');
   $('ordersContent').innerHTML = '<div class="spinner"></div>';
   try {
-    const snapshot = await db.collection('orders')
-      .where('userId', '==', auth.currentUser.uid)
-      .orderBy('timestamp', 'desc')
-      .get();
-    if (snapshot.empty) {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch('/api/orders', {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    const orders = await response.json();
+    if (!response.ok) throw new Error(orders.error || 'Unable to load your orders.');
+    if (orders.length === 0) {
       $('ordersContent').innerHTML = '<p>No orders found.</p>';
     } else {
-      const statuses = ['pending', 'confirmed', 'shipped', 'delivered'];
-      $('ordersContent').innerHTML = snapshot.docs.map(documentSnapshot => {
-        const order = documentSnapshot.data();
+      const statuses = ['pending', 'paid', 'shipped', 'delivered'];
+      $('ordersContent').innerHTML = orders.map(order => {
         const current = statuses.indexOf(order.status || 'pending');
         const progress = statuses.map((status, index) => `
           <span style="display:inline-block;width:22%;padding:0.25rem;text-align:center;border-radius:12px;margin:0 1%;${index <= current ? 'background:#2e7d32;color:white;' : 'background:#e0e0e0;color:#555;' }">${status}</span>`
         ).join('');
-        const timestamp = order.timestamp?.toDate ? order.timestamp.toDate() : new Date(order.timestamp || Date.now());
-        const paymentStatus = ['pending', 'paid', 'failed', 'refunded'].includes(order.paymentStatus)
-          ? order.paymentStatus
+        const timestamp = new Date(order.created_at || Date.now());
+        const paymentStatus = ['unpaid', 'pending', 'paid', 'failed', 'refunded'].includes(order.payment_status)
+          ? order.payment_status
           : 'Not recorded';
         return `
           <div style="border:1px solid #c8e6c9;border-radius:8px;padding:0.8rem;margin-bottom:0.8rem;">
             <div style="display:flex;justify-content:space-between;font-weight:bold;">
-              <span>Order #${documentSnapshot.id.slice(0, 6)}</span>
+              <span>Order #${String(order.id).slice(0, 6)}</span>
               <span>${timestamp.toLocaleDateString()}</span>
             </div>
             <div style="margin:0.8rem 0;">${progress}</div>
-            <div>KES ${Number(order.totalKES || 0).toLocaleString()} · Payment: ${escapeHTML(paymentStatus)}</div>
+            <div>KES ${Number(order.total_kes || 0).toLocaleString()} · Payment: ${escapeHTML(paymentStatus)}</div>
           </div>`;
       }).join('');
     }
@@ -617,7 +619,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('closeSignupBtn')?.addEventListener('click', () => closeModal('signupModal'));
   $('closeProfileBtn')?.addEventListener('click', () => closeModal('profileModal'));
   $('closeOrdersBtn')?.addEventListener('click', () => closeModal('ordersModal'));
-  $('closeGuestCheckoutBtn')?.addEventListener('click', () => closeModal('guestCheckoutModal'));
   $('loginBtn')?.addEventListener('click', handleLogin);
   $('signupBtn')?.addEventListener('click', handleSignup);
   $('saveProfileBtn')?.addEventListener('click', handleSaveProfile);
@@ -705,41 +706,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('placeOrderBtn')?.addEventListener('click', async () => {
     if (!cart.length) return;
     if (!firebaseReady) return alert('Checkout is unavailable until Firebase is configured.');
-    if (!auth?.currentUser) return openModal('guestCheckoutModal');
+    if (!auth?.currentUser) return openModal('loginModal');
+    let profile = {};
     try {
       const snapshot = await db.collection('users').doc(auth.currentUser.uid).get();
-      const profile = snapshot.exists ? snapshot.data() : {};
-      if (!profile.phone) {
-        $('profileName').value = auth.currentUser.displayName || profile.name || '';
-        $('profilePhone').value = '';
-        $('profileStreet').value = profile.street || '';
-        $('profileCity').value = profile.city || '';
-        closeModal('cartModal');
-        openModal('profileModal');
-        return alert('Update your profile with a Kenyan M-Pesa phone number before checkout.');
-      }
-      await placeOrder(auth.currentUser.uid, {
-        name: profile.name || auth.currentUser.displayName || 'Customer',
-        email: auth.currentUser.email,
-        phone: profile.phone,
-        street: profile.street || '',
-        city: profile.city || ''
-      });
+      profile = snapshot.exists ? snapshot.data() : {};
     } catch (error) {
-      alert(error.message || 'Unable to prepare checkout.');
+      console.warn('Unable to load saved checkout profile; continuing with account details.', error);
     }
-  });
-
-  $('confirmGuestOrderBtn')?.addEventListener('click', async () => {
-    const name = $('guestName').value.trim();
-    const email = $('guestEmail').value.trim();
-    const phone = $('guestPhone').value.trim().replace(/\s/g, '');
-    const street = $('guestStreet').value.trim();
-    const city = $('guestCity').value.trim();
-    if (name.length < 2) return alert('Enter your full name.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return alert('Enter a valid email address.');
-    if (!/^(\+254|0)\d{9}$/.test(phone)) return alert('Enter a valid Kenyan M-Pesa phone number.');
-    await placeOrder(null, { name, email, phone, street, city });
+    await placeOrder({
+      name: profile.name || auth.currentUser.displayName || 'Customer',
+      email: auth.currentUser.email,
+      phone: profile.phone || auth.currentUser.phoneNumber || '',
+      street: profile.street || '',
+      city: profile.city || ''
+    });
   });
 
   $('sendChatBtn')?.addEventListener('click', async () => {
